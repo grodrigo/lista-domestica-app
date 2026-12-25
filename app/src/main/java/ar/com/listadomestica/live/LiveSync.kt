@@ -27,6 +27,8 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
     suspend fun share(listId: Long) {
         val list = dao.list(listId) ?: return
         if (list.remoteId != null) return
+        checkSlot()
+        if (dao.itemsOf(listId).size > LiveLimits.ITEMS) throw LiveException(LiveProblem.TOO_MANY_ITEMS)
         val key = ListKey.create()
         val ids = mutableMapOf<String, ShoppingItemEntity>()
         dao.itemsOf(listId).forEach { ids[newItemRemoteId(key, it.name, ids.keys)] = it }
@@ -39,8 +41,9 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
 
     /** Devuelve el id local de la lista. */
     suspend fun join(invitation: Invitation): Long {
+        dao.listByRemoteId(invitation.listId)?.let { return it.id }
+        checkSlot()
         val joined = live.join(invitation)
-        dao.listByRemoteId(joined.ref.id)?.let { return it.id }
         return db.withTransaction {
             val id = dao.insertList(
                 ShoppingListEntity(name = joined.name, remoteId = joined.ref.id, liveKey = joined.ref.key.hex)
@@ -48,6 +51,10 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
             joined.items.forEach { (remoteId, item) -> dao.insertItem(item.toEntity(id, remoteId)) }
             id
         }
+    }
+
+    private suspend fun checkSlot() {
+        if (dao.allLists().count { it.remoteId != null } >= LiveLimits.LISTS) throw LiveException(LiveProblem.TOO_MANY_LISTS)
     }
 
     /** Deja de compartir y conserva una copia propia en el teléfono. */
@@ -95,7 +102,7 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
     internal suspend fun mirror(remoteId: String, update: LiveUpdate) = db.withTransaction {
         val list = dao.listByRemoteId(remoteId) ?: return@withTransaction
         update.name?.let { if (it != list.name) dao.renameList(list.id, it) }
-        val remote = update.items ?: return@withTransaction
+        val remote = update.items
         val local = dao.itemsOf(list.id).associateBy { it.remoteId }
         remote.forEach { (id, item) ->
             val existing = local[id]

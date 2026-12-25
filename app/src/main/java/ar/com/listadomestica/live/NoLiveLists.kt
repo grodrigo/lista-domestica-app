@@ -14,7 +14,5 @@ object NoLiveLists : LiveLists {
     override suspend fun leave(list: LiveRef) = throw LiveException(LiveProblem.NO_ACCESS)
     override fun observe(list: LiveRef): Flow<LiveUpdate> = flow { throw LiveException(LiveProblem.NO_ACCESS) }
     override fun rename(list: LiveRef, name: String) = Unit
-    override fun put(list: LiveRef, itemId: String, item: LiveItem) = Unit
-    override fun change(list: LiveRef, itemId: String, name: String?, note: String?, needed: Boolean?) = Unit
-    override fun remove(list: LiveRef, itemId: String) = Unit
+    override fun edit(list: LiveRef, edits: Map<String, LiveEdit?>) = Unit
 }

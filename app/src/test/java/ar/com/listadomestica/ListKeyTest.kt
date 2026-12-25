@@ -33,7 +33,7 @@ class ListKeyTest {
         assertFalse(key.seal("c", "Pan").contentEquals(key.seal("c", "Pan")))
         assertEquals(60, key.seal("c", "true").size)
         assertEquals(60, key.seal("c", "Aceite de oliva").size)
-        assertTrue("entra en el límite de las reglas", key.seal("c", "\uFFFF".repeat(200)).size <= 1024)
+        assertTrue("200 así entran en las reglas", key.seal("c", cleanName("\uFFFF".repeat(300))).size * 4 / 3 + 4 <= 560)
     }
 
     @Test fun elIdentificadorDependeDeLaClave() {

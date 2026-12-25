@@ -1,63 +1,101 @@
 rules_version = '2';
 
-// Quién puede entrar a las listas compartidas. El contenido llega cifrado desde los teléfonos y
-// acá no se puede leer: solo se controla que tenga forma de dato cifrado. Se pegan en Firebase > Firestore > Reglas.
+// Quién puede entrar a las listas en vivo, y hasta dónde. El contenido llega cifrado desde los
+// teléfonos: acá no se puede leer, solo controlar su forma y su tamaño. Todo lo que no figura está
+// prohibido. Los topes también están en la app (LiveLimits), pero los que valen son estos.
+//
+//   lists/{lista}   name, names{}, notes{}, needed{}   cifrados; los mapas van por artículo
+//                   members{uid: código}               quiénes participan y con qué código entraron
+//                   invite{code, createdAt}            la invitación vigente
+//   users/{uid}     lists[]                            en qué listas está cada instalación
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
-    function listPath(listId) { return /databases/$(database)/documents/lists/$(listId); }
-    function memberPath(listId) {
-      return /databases/$(database)/documents/lists/$(listId)/members/$(request.auth.uid);
-    }
-    function isMember(listId) { return signedIn() && exists(memberPath(listId)); }
-    // 12 bytes de nonce, 16 de verificación y al menos un bloque de 32.
-    function sealed(value) { return value is bytes && value.size() >= 60 && value.size() <= 1024; }
-
-    // Las invitaciones valen 48 horas desde que el servidor las recibió.
-    function current(invite) { return invite.createdAt + duration.value(48, 'h') > request.time; }
-    function invited(listId, code) {
-      let invite = get(/databases/$(database)/documents/invites/$(code)).data;
-      return invite.listId == listId && current(invite);
-    }
+    function me() { return request.auth.uid; }
+    function after() { return request.resource.data; }
+    function before() { return resource.data; }
 
     match /lists/{listId} {
-      allow get, delete: if isMember(listId);
-      // Quien crea la lista entra como integrante en la misma operación.
-      allow create: if signedIn() && validList() && existsAfter(memberPath(listId));
-      allow update: if isMember(listId) && validList();
+      allow get: if request.auth != null && me() in before().members;
 
-      function validList() {
-        return request.resource.data.keys().hasOnly(['name']) && sealed(request.resource.data.name);
+      allow create: if request.auth != null && valid()
+        && after().members.keys() == [me()].toSet()
+        && !('invite' in after())
+        && counted();
+
+      allow update: if request.auth != null && valid() && (edits() || joins() || leaves());
+
+      // Solo puede borrarla la última persona que queda.
+      allow delete: if request.auth != null && before().members.keys() == [me()].toSet();
+
+      function changed() { return after().diff(before()).affectedKeys(); }
+      function onlyMyself() {
+        return changed().hasOnly(['members'])
+          && after().members.diff(before().members).affectedKeys().hasOnly([me()]);
       }
 
-      match /members/{uid} {
-        allow read: if isMember(listId);
-        allow create, update: if signedIn() && uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['code'])
-          && (exists(listPath(listId))
-            ? invited(listId, request.resource.data.code)
-            : existsAfter(listPath(listId)));
-        allow delete: if signedIn() && uid == request.auth.uid;
+      function edits() {
+        return me() in before().members
+          && changed().hasOnly(['name', 'names', 'notes', 'needed', 'invite'])
+          && (!changed().hasAny(['invite']) || validInvite());
       }
+      // Entra quien muestra el código vigente, durante 48 horas.
+      function joins() {
+        return onlyMyself()
+          && after().members[me()] == before().invite.code
+          && before().invite.createdAt + duration.value(48, 'h') > request.time
+          && counted();
+      }
+      function leaves() { return onlyMyself() && !(me() in after().members); }
 
-      match /items/{itemId} {
-        allow read, delete: if isMember(listId);
-        allow create, update: if isMember(listId)
-          && request.resource.data.keys().hasOnly(['name', 'note', 'needed'])
-          && sealed(request.resource.data.name)
-          && sealed(request.resource.data.note)
-          && sealed(request.resource.data.needed);
+      function valid() {
+        return after().keys().hasAll(['name', 'names', 'notes', 'needed', 'members'])
+          && after().keys().hasOnly(['name', 'names', 'notes', 'needed', 'members', 'invite'])
+          && after().name is string && after().name.size() >= 80 && after().name.size() <= 600
+          && after().members.size() <= 10
+          && after().names.size() <= 200
+          && after().names.keys() == after().notes.keys()
+          && after().names.keys() == after().needed.keys()
+          && sealed(after().names, 112000)
+          && sealed(after().notes, 112000)
+          && sealed(after().needed, 16000);
+      }
+      // Un dato cifrado ocupa 80 caracteres como mínimo.
+      function sealed(fields, limit) {
+        let size = fields.values().join('').size();
+        return size >= 80 * fields.size() && size <= limit;
+      }
+      function validInvite() {
+        return after().invite.keys() == ['code', 'createdAt'].toSet()
+          && after().invite.createdAt == request.time
+          && after().invite.code.matches('^[A-Z2-9]{10}$');
+      }
+      // Estar en una lista obliga a anotarla en users/{uid}, que admite hasta 10.
+      function counted() {
+        return listId in getAfter(/databases/$(database)/documents/users/$(me())).data.lists;
       }
     }
 
-    // El código es la llave: se puede abrir si se conoce, pero no listar.
-    match /invites/{code} {
-      allow get: if signedIn() && current(resource.data);
-      allow create: if isMember(request.resource.data.listId)
-        && request.resource.data.keys().hasOnly(['listId', 'createdAt'])
-        && request.resource.data.createdAt == request.time
-        && code.matches('^[A-Z2-9]{10}$');
+    match /users/{uid} {
+      allow get: if request.auth != null && uid == me();
+      allow create: if request.auth != null && uid == me() && validUser();
+      allow update: if request.auth != null && uid == me() && validUser() && releasesOnlyLeft();
+
+      function validUser() {
+        return after().keys() == ['lists'].toSet()
+          && after().lists is list
+          && after().lists.size() <= 10
+          && after().lists.toSet().size() == after().lists.size();
+      }
+      // Para liberar un lugar hay que haber salido de verdad de esa lista.
+      function releasesOnlyLeft() {
+        let released = before().lists.removeAll(after().lists);
+        return released.size() == 0 || (released.size() == 1 && isOutOf(released[0]));
+      }
+      function isOutOf(listId) {
+        let path = /databases/$(database)/documents/lists/$(listId);
+        return !existsAfter(path) || !(me() in getAfter(path).data.members);
+      }
     }
   }
 }

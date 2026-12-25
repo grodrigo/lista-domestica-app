@@ -387,7 +387,9 @@ private fun ListActionDialog(
                         ListAction.SHARE_LIVE ->
                             "Vas a poder invitar a quien quieras con un mensaje. Los que entren ven la lista y " +
                                 "pueden cambiarla.\n\nPara eso la lista se guarda cifrada en Internet: solo la leen " +
-                                "quienes tienen la invitación. Las demás listas siguen solo en tu teléfono."
+                                "quienes tienen la invitación. Las demás listas siguen solo en tu teléfono.\n\n" +
+                                "Es un servicio gratuito y limitado, solo para listas como estas. Lo que se comparte " +
+                                "es responsabilidad de quienes participan."
                         ListAction.LEAVE_LIVE ->
                             "Te queda una copia en el teléfono, pero ya no vas a ver los cambios de los demás ni ellos los tuyos."
                         ListAction.FORGET_ORDER ->

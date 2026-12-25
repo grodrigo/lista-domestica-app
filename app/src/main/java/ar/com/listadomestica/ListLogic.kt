@@ -7,8 +7,8 @@ private val marks = Regex("\\p{Mn}+")
 private val spaces = Regex("\\s+")
 private val bullet = Regex("^(?:[•*☐☑✓✔–-]|\\[[ xX]?]|\\d+[.)](?=\\s))\\s*")
 
-/** El límite coincide con el de las reglas de Firebase. */
-fun cleanName(text: String): String = text.trim().replace(spaces, " ").take(200).trimEnd()
+/** Con este límite, una lista en vivo completa siempre entra en el tope del servidor. */
+fun cleanName(text: String): String = text.trim().replace(spaces, " ").take(120).trimEnd()
 
 /** Clave de comparación: "  AZUCAR " y "Azúcar" son el mismo artículo. */
 fun nameKey(text: String): String =

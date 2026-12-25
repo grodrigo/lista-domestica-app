@@ -4,17 +4,27 @@ import kotlinx.coroutines.flow.Flow
 
 data class LiveItem(val name: String, val note: String, val needed: Boolean)
 
+/** Cambio de un artículo: solo lo que no es null. */
+data class LiveEdit(val name: String? = null, val note: String? = null, val needed: Boolean? = null)
+
+/** Los hace cumplir el servidor (firebase/firestore.rules); acá están para avisar antes. */
+object LiveLimits {
+    const val ITEMS = 200
+    const val LISTS = 10
+    const val PEOPLE = 10
+}
+
 /** Una lista en vivo: dónde está en el servidor y con qué clave se lee. */
 data class LiveRef(val id: String, val key: ListKey)
 class LiveList(val ref: LiveRef, val name: String, val items: Map<String, LiveItem>)
 
 /**
- * Novedad del servidor: el nombre, los artículos, o ambos. [confirmed] es false mientras lo que
+ * Novedad del servidor. [name] es null si no se pudo descifrar. [confirmed] es false mientras lo que
  * llega puede estar incompleto: sale de la copia del teléfono o hubo algo que no se pudo descifrar.
  */
-class LiveUpdate(val name: String? = null, val items: Map<String, LiveItem>? = null, val confirmed: Boolean = false)
+class LiveUpdate(val name: String?, val items: Map<String, LiveItem>, val confirmed: Boolean)
 
-enum class LiveProblem { BAD_CODE, NO_ACCESS, NO_CONNECTION }
+enum class LiveProblem { BAD_CODE, NO_ACCESS, NO_CONNECTION, TOO_MANY_LISTS, TOO_MANY_ITEMS }
 class LiveException(val problem: LiveProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
 /**
@@ -38,7 +48,6 @@ interface LiveLists {
     fun observe(list: LiveRef): Flow<LiveUpdate>
 
     fun rename(list: LiveRef, name: String)
-    fun put(list: LiveRef, itemId: String, item: LiveItem)
-    fun change(list: LiveRef, itemId: String, name: String? = null, note: String? = null, needed: Boolean? = null)
-    fun remove(list: LiveRef, itemId: String)
+    /** Aplica varios cambios juntos. Un artículo con null se borra; uno nuevo lleva todos sus datos. */
+    fun edit(list: LiveRef, edits: Map<String, LiveEdit?>)
 }

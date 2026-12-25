@@ -1,19 +1,42 @@
-// Prueba las reglas de acceso contra un Firestore simulado. Nunca toca el proyecto real.
+// Prueba las reglas contra un Firestore simulado. Nunca toca un proyecto real.
 import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import {
-  Bytes, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, serverTimestamp, setDoc,
+  Timestamp, updateDoc, writeBatch,
 } from 'firebase/firestore'
 
 const CODE = 'ABCDEFGH23'
-const sealed = (size = 60) => Bytes.fromUint8Array(new Uint8Array(size))
-const pan = { name: sealed(), note: sealed(), needed: sealed() }
-let env, ana, beto, extraño
-
+const x = (size = 80) => 'A'.repeat(size)
 const ref = (db, path) => doc(db, path)
-const join = (db, uid, code) => setDoc(ref(db, `lists/L/members/${uid}`), { code })
+const items = (count, size = 80) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`i${i}`, x(size)]))
+const list = (uid, count = 1) =>
+  ({ name: x(), names: items(count), notes: items(count), needed: items(count), members: { [uid]: '' } })
+const admin = (work) => env.withSecurityRulesDisabled((context) => work(context.firestore()))
+const user = (uid) => env.authenticatedContext(uid).firestore()
 
+function create(db, uid, id, data = list(uid)) {
+  const batch = writeBatch(db)
+  batch.set(ref(db, `lists/${id}`), data)
+  batch.set(ref(db, `users/${uid}`), { lists: arrayUnion(id) }, { merge: true })
+  return batch.commit()
+}
+function join(db, uid, id, code) {
+  const batch = writeBatch(db)
+  batch.update(ref(db, `lists/${id}`), { [`members.${uid}`]: code })
+  batch.set(ref(db, `users/${uid}`), { lists: arrayUnion(id) }, { merge: true })
+  return batch.commit()
+}
+function leave(db, uid, id) {
+  const batch = writeBatch(db)
+  batch.update(ref(db, `lists/${id}`), { [`members.${uid}`]: deleteField() })
+  batch.update(ref(db, `users/${uid}`), { lists: arrayRemove(id) })
+  return batch.commit()
+}
+const invite = (db, id, code = CODE) => updateDoc(ref(db, `lists/${id}`), { invite: { code, createdAt: serverTimestamp() } })
+
+let env, ana, beto
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-reglas',
@@ -21,84 +44,104 @@ before(async () => {
   })
 })
 after(() => env.cleanup())
-
 beforeEach(async () => {
   await env.clearFirestore()
-  ana = env.authenticatedContext('ana').firestore()
-  beto = env.authenticatedContext('beto').firestore()
-  extraño = env.authenticatedContext('x').firestore()
-  const batch = writeBatch(ana)
-  batch.set(ref(ana, 'lists/L'), { name: sealed() })
-  batch.set(ref(ana, 'lists/L/members/ana'), {})
-  await assertSucceeds(batch.commit())
-  await assertSucceeds(setDoc(ref(ana, 'lists/L/items/pan'), pan))
-  await assertSucceeds(setDoc(ref(ana, `invites/${CODE}`), { listId: 'L', createdAt: serverTimestamp() }))
+  ana = user('ana'); beto = user('beto')
+  await assertSucceeds(create(ana, 'ana', 'L'))
+  await assertSucceeds(invite(ana, 'L'))
 })
 
 test('sin invitación no se ve ni se cambia nada', async () => {
-  const anonimo = env.unauthenticatedContext().firestore()
-  for (const db of [extraño, anonimo]) {
+  for (const db of [beto, env.unauthenticatedContext().firestore()]) {
     await assertFails(getDoc(ref(db, 'lists/L')))
     await assertFails(getDocs(collection(db, 'lists')))
-    await assertFails(getDocs(collection(db, 'lists/L/items')))
-    await assertFails(getDocs(collection(db, 'lists/L/members')))
-    await assertFails(setDoc(ref(db, 'lists/L/items/x'), pan))
+    await assertFails(updateDoc(ref(db, 'lists/L'), { name: x() }))
     await assertFails(deleteDoc(ref(db, 'lists/L')))
-    await assertFails(getDocs(collection(db, 'invites')))
-    await assertFails(setDoc(ref(db, 'invites/ZZZZZZZZ99'), { listId: 'L', createdAt: serverTimestamp() }))
+    await assertFails(getDoc(ref(db, 'users/ana')))
+    await assertFails(setDoc(ref(db, 'users/ana'), { lists: [] }))
   }
 })
 
 test('con el código se entra y se puede leer y cambiar', async () => {
-  await assertSucceeds(getDoc(ref(beto, `invites/${CODE}`)))
-  await assertSucceeds(join(beto, 'beto', CODE))
-  await assertSucceeds(getDocs(collection(beto, 'lists/L/items')))
-  await assertSucceeds(updateDoc(ref(beto, 'lists/L/items/pan'), { needed: sealed() }))
-  await assertSucceeds(updateDoc(ref(beto, 'lists/L'), { name: sealed(92) }))
-  await assertSucceeds(join(beto, 'beto', CODE))
+  await assertSucceeds(join(beto, 'beto', 'L', CODE))
+  await assertSucceeds(getDoc(ref(beto, 'lists/L')))
+  await assertSucceeds(updateDoc(ref(beto, 'lists/L'), { 'needed.i0': x(80) + '' }))
+  await assertSucceeds(updateDoc(ref(beto, 'lists/L'), { 'names.i9': x(), 'notes.i9': x(), 'needed.i9': x() }))
+  await assertSucceeds(updateDoc(ref(beto, 'lists/L'),
+    { 'names.i0': deleteField(), 'notes.i0': deleteField(), 'needed.i0': deleteField() }))
+  await assertSucceeds(join(beto, 'beto', 'L', CODE))
 })
 
-test('no sirve un código inventado, de otra lista o vencido', async () => {
-  await assertFails(join(beto, 'beto', 'INVENTADO2'))
-  await assertFails(setDoc(ref(beto, 'lists/L/members/beto'), {}))
-  await env.withSecurityRulesDisabled(async (admin) => {
-    const db = admin.firestore()
-    await setDoc(ref(db, 'invites/DEOTRA2345'), { listId: 'M', createdAt: Timestamp.now() })
-    await setDoc(ref(db, 'invites/VENCIDA234'), { listId: 'L', createdAt: Timestamp.fromMillis(Date.now() - 49 * 3600e3) })
-  })
-  await assertFails(join(beto, 'beto', 'DEOTRA2345'))
-  await assertFails(join(beto, 'beto', 'VENCIDA234'))
-  await assertFails(getDoc(ref(beto, 'invites/VENCIDA234')))
+test('no sirve un código inventado, anterior o vencido', async () => {
+  await assertFails(join(beto, 'beto', 'L', 'INVENTADO2'))
+  await assertFails(join(beto, 'beto', 'L', ''))
+  await assertSucceeds(invite(ana, 'L', 'NUEVANUEVA'))
+  await assertFails(join(beto, 'beto', 'L', CODE))
+  await admin((db) => updateDoc(ref(db, 'lists/L'),
+    { invite: { code: CODE, createdAt: Timestamp.fromMillis(Date.now() - 49 * 3600e3) } }))
+  await assertFails(join(beto, 'beto', 'L', CODE))
+  await assertSucceeds(create(ana, 'ana', 'SIN'))
+  await assertFails(join(beto, 'beto', 'SIN', CODE))
+  await assertFails(join(beto, 'beto', 'NOEXISTE', CODE))
 })
 
-test('nadie puede meter ni sacar a otra persona', async () => {
-  await assertFails(join(beto, 'x', CODE))
-  await assertSucceeds(join(beto, 'beto', CODE))
-  await assertFails(deleteDoc(ref(beto, 'lists/L/members/ana')))
+test('nadie puede meter ni sacar a otra persona, ni vaciar el grupo', async () => {
+  await assertFails(updateDoc(ref(beto, 'lists/L'), { 'members.x': CODE }))
+  await assertFails(updateDoc(ref(ana, 'lists/L'), { 'members.x': CODE }))
+  await assertSucceeds(join(beto, 'beto', 'L', CODE))
+  await assertFails(updateDoc(ref(beto, 'lists/L'), { 'members.ana': deleteField() }))
+  await assertFails(deleteDoc(ref(beto, 'lists/L')))
 })
 
-test('quien se va deja de ver la lista', async () => {
-  await join(beto, 'beto', CODE)
-  await assertSucceeds(deleteDoc(ref(beto, 'lists/L/members/beto')))
-  await assertFails(getDocs(collection(beto, 'lists/L/items')))
-})
-
-test('la última persona puede borrar todo', async () => {
-  await assertSucceeds(deleteDoc(ref(ana, 'lists/L/items/pan')))
+test('quien se va deja de ver la lista, y la última persona la borra', async () => {
+  await join(beto, 'beto', 'L', CODE)
+  await assertSucceeds(leave(beto, 'beto', 'L'))
+  await assertFails(getDoc(ref(beto, 'lists/L')))
   const batch = writeBatch(ana)
   batch.delete(ref(ana, 'lists/L'))
-  batch.delete(ref(ana, 'lists/L/members/ana'))
+  batch.update(ref(ana, 'users/ana'), { lists: arrayRemove('L') })
   await assertSucceeds(batch.commit())
-  await assertFails(join(beto, 'beto', CODE))
 })
 
-test('se rechazan datos con otra forma', async () => {
-  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { ...pan, name: sealed(59) }))
-  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { ...pan, name: sealed(1025) }))
-  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { ...pan, otro: 1 }))
-  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { name: sealed() }))
-  // Nada sin cifrar, como mandaba la 0.5.
-  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { name: 'Pan', note: '', needed: true }))
-  await assertFails(updateDoc(ref(ana, 'lists/L'), { name: 'Súper' }))
-  await assertFails(setDoc(ref(ana, 'invites/ABCDEFGH24'), { listId: 'L', createdAt: Timestamp.fromMillis(Date.now() + 9e8) }))
+test('hasta 10 personas por lista', async () => {
+  for (let i = 2; i <= 10; i++) await assertSucceeds(join(user(`p${i}`), `p${i}`, 'L', CODE))
+  await assertFails(join(beto, 'beto', 'L', CODE))
+  await assertSucceeds(leave(user('p2'), 'p2', 'L'))
+  await assertSucceeds(join(beto, 'beto', 'L', CODE))
+})
+
+test('hasta 10 listas por instalación, sin trampas para liberar lugar', async () => {
+  for (let i = 2; i <= 10; i++) await assertSucceeds(create(ana, 'ana', `L${i}`))
+  await assertFails(create(ana, 'ana', 'L11'))
+  await assertFails(setDoc(ref(ana, 'lists/L11'), list('ana'))) // sin anotarla
+  await assertFails(updateDoc(ref(ana, 'users/ana'), { lists: arrayRemove('L') })) // sigue adentro
+  await assertFails(setDoc(ref(ana, 'users/ana'), { lists: [] }))
+  await assertFails(deleteDoc(ref(ana, 'users/ana')))
+  await assertSucceeds(join(beto, 'beto', 'L', CODE))
+  await assertSucceeds(leave(ana, 'ana', 'L'))
+  await assertSucceeds(create(ana, 'ana', 'L11'))
+})
+
+test('hasta 200 artículos, y el tope entra aunque sean largos', async () => {
+  await assertSucceeds(create(beto, 'beto', 'B', list('beto', 200)))
+  await assertFails(updateDoc(ref(beto, 'lists/B'), { 'names.y': x(), 'notes.y': x(), 'needed.y': x() }))
+  await assertSucceeds(updateDoc(ref(beto, 'lists/B'), { names: items(200, 552), notes: items(200, 552) }))
+  await assertFails(updateDoc(ref(beto, 'lists/B'), { names: items(200, 561) }))
+  await assertFails(create(beto, 'beto', 'C', list('beto', 201)))
+})
+
+test('no se puede guardar otra cosa', async () => {
+  const L = ref(ana, 'lists/L')
+  await assertFails(updateDoc(L, { otro: x() }))
+  await assertFails(updateDoc(L, { name: 'Súper' })) // sin cifrar
+  await assertFails(updateDoc(L, { name: x(601) }))
+  await assertFails(updateDoc(L, { 'needed.i0': true }))
+  await assertFails(updateDoc(L, { 'names.i0': { a: x() } }))
+  await assertFails(updateDoc(L, { 'names.i7': x() })) // artículo a medias
+  await assertFails(updateDoc(L, { needed: items(1, 16001) }))
+  await assertFails(invite(ana, 'L', 'corto'))
+  await assertFails(updateDoc(L, { invite: { code: CODE, createdAt: Timestamp.fromMillis(Date.now() + 9e8) } }))
+  await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { name: x() }))
+  await assertFails(setDoc(ref(ana, 'fotos/a'), { name: x() }))
+  await assertFails(setDoc(ref(ana, 'users/ana'), { lists: ['L'], otro: 1 }))
 })

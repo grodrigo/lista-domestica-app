@@ -21,16 +21,16 @@ import org.robolectric.annotation.Config
 class FakeLive : LiveLists {
     val sent = mutableListOf<String>()
     override suspend fun create(key: ListKey, name: String, items: Map<String, LiveItem>) = LiveRef("R", key)
-    override suspend fun invite(list: LiveRef) = Invitation("ABCDEFGH23", list.key)
+    override suspend fun invite(list: LiveRef) = Invitation(ID, "ABCDEFGH23", list.key)
     override suspend fun join(invitation: Invitation) = LiveList(LiveRef("R", invitation.key), "Súper", emptyMap())
     override suspend fun leave(list: LiveRef) = Unit
     override fun observe(list: LiveRef): Flow<LiveUpdate> = emptyFlow()
     override fun rename(list: LiveRef, name: String) { sent += "nombre $name" }
-    override fun put(list: LiveRef, itemId: String, item: LiveItem) { sent += "alta ${item.name}" }
-    override fun change(list: LiveRef, itemId: String, name: String?, note: String?, needed: Boolean?) {
-        sent += "cambio $name $note $needed"
+    override fun edit(list: LiveRef, edits: Map<String, LiveEdit?>) {
+        sent += edits.values.joinToString { it?.run { "$name/$note/$needed" } ?: "baja" }
     }
-    override fun remove(list: LiveRef, itemId: String) { sent += "baja" }
+
+    companion object { const val ID = "abcdefghij0123456789" }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -71,7 +71,7 @@ class LiveSyncTest {
         repository.deleteItem(pan.id)
         repository.undoDelete(pan)
         assertEquals(
-            listOf("cambio null null false", "cambio null x2 null", "alta Yerba", "cambio null null true", "baja", "alta Pan"),
+listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja", "Pan//true"),
             live.sent
         )
         assertEquals(pan.remoteId, item("Pan").remoteId)
@@ -83,14 +83,37 @@ class LiveSyncTest {
         val pan = item("Pan")
         val soloPan = mapOf(pan.remoteId!! to LiveItem("Pan", "lactal", false))
 
-        sync.mirror("R", LiveUpdate(items = soloPan, confirmed = false))
+        sync.mirror("R", LiveUpdate("Súper", soloPan, confirmed = false))
         assertEquals(2, items().size)
         assertEquals("lactal", item("Pan").note)
         assertEquals(pan.position, item("Pan").position)
 
-        sync.mirror("R", LiveUpdate(items = soloPan, confirmed = true))
+        sync.mirror("R", LiveUpdate("Súper", soloPan, confirmed = true))
         assertEquals(listOf("Pan"), items().map { it.name })
         assertTrue("lo que llega no se reenvía", live.sent.isEmpty())
+    }
+
+    @Test fun enVivoEntranHasta200Articulos() = runBlocking {
+        sync.share(listId)
+        val many = (1..198).map { "Artículo $it" to "" }
+        assertTrue(repository.addNeeded(listId, many))
+        assertEquals("se envían juntos", 1, live.sent.size)
+        assertFalse(repository.addNeeded(listId, listOf("Otro" to "")))
+        assertTrue("repetir uno no agrega", repository.addNeeded(listId, listOf("pan" to "")))
+        assertEquals(200, items().size)
+
+        val own = db.shoppingDao().insertList(ShoppingListEntity(name = "Propia"))
+        assertTrue(repository.addNeeded(own, many + listOf("A" to "", "B" to "", "C" to "")))
+        try { sync.share(own); fail() } catch (e: LiveException) { assertEquals(LiveProblem.TOO_MANY_ITEMS, e.problem) }
+    }
+
+    @Test fun hasta10ListasEnVivo() = runBlocking {
+        val dao = db.shoppingDao()
+        repeat(10) { dao.insertList(ShoppingListEntity(name = "$it", remoteId = "r$it", liveKey = ListKey.create().hex)) }
+        val invitation = Invitation(FakeLive.ID, newInviteCode(), ListKey.create())
+        for (attempt in listOf<suspend () -> Unit>({ sync.share(listId) }, { sync.join(invitation) })) {
+            try { attempt(); fail() } catch (e: LiveException) { assertEquals(LiveProblem.TOO_MANY_LISTS, e.problem) }
+        }
     }
 
     @Test fun recuperarUnRespaldoNoTocaLasCompartidas() = runBlocking {
@@ -111,11 +134,11 @@ class LiveSyncTest {
 
     @Test fun laInvitacionSeLeeDentroDelMensaje() {
         repeat(200) {
-            val invitation = Invitation(newInviteCode(), ListKey.create())
+            val invitation = Invitation(FakeLive.ID, newInviteCode(), ListKey.create())
             assertEquals(invitation, Invitation.parse(invitation.message("Súper-lista")))
             assertEquals(invitation, Invitation.parse(" ${invitation.token}\n"))
             assertNull("cortada", Invitation.parse(invitation.token.dropLast(1)))
-            assertNull("sin clave", Invitation.parse(invitation.code))
+            assertNull("sin clave", Invitation.parse("${invitation.listId}-${invitation.code}"))
         }
     }
 }
