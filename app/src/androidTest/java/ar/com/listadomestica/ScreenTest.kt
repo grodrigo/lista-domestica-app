@@ -1,0 +1,106 @@
+package ar.com.listadomestica
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import ar.com.listadomestica.live.Invitation
+import com.google.firebase.FirebaseApp
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+
+/** Abre la app completa y la usa como lo haría una persona. */
+@OptIn(ExperimentalTestApi::class)
+class ScreenTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private fun waitFor(text: String) = app.waitUntilAtLeastOneExists(hasText(text), 10_000)
+
+    @Test fun usoCompleto() {
+        waitFor("Falta comprar · 7")
+
+        app.onNodeWithText("Huevos").performClick()
+        waitFor("Ya tenemos · 1")
+        app.onNodeWithText("Deshacer").performClick()
+        waitFor("Falta comprar · 7")
+
+        app.onNodeWithContentDescription("Más opciones").performClick()
+        app.onNodeWithText("Pegar una lista").performClick()
+        app.onNode(hasSetTextAction() and hasText("Lista")).performTextInput("*Súper*\n• Yerba (x2)\n• cafe")
+        app.onNodeWithText("Anotar 2").performClick()
+        waitFor("Falta comprar · 8")
+        app.onNodeWithText("x2").assertExists()
+
+        app.onNodeWithContentDescription("Editar Huevos").performClick()
+        app.onNode(hasSetTextAction() and hasText("Huevos")).performTextReplacement("aceite")
+        waitFor("Ya hay un artículo con ese nombre")
+        app.onNodeWithText("Guardar").assertIsNotEnabled()
+        app.onNodeWithText("Borrar artículo").performClick()
+        waitFor("Falta comprar · 7")
+        app.onNodeWithText("Deshacer").performClick()
+        waitFor("Falta comprar · 8")
+
+        // Comprar Jabón y después Azúcar enseña ese orden, aunque el alfabético sea el inverso.
+        fun top(text: String) = app.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("Azúcar") < top("Jabón tocador"))
+        app.onNodeWithText("Jabón tocador").performClick()
+        waitFor("Falta comprar · 7")
+        app.onNodeWithText("Azúcar").performClick()
+        waitFor("Falta comprar · 6")
+        app.onNodeWithText("Azúcar").performClick()
+        waitFor("Falta comprar · 7")
+        app.onNodeWithText("Jabón tocador").performClick()
+        waitFor("Falta comprar · 8")
+        assertTrue(top("Jabón tocador") < top("Azúcar"))
+
+        compartirEnVivo()
+    }
+
+    /** Otra persona se une con el código que muestra la pantalla, y los cambios van y vienen. */
+    private fun compartirEnVivo() {
+        app.onNodeWithContentDescription("Más opciones").performClick()
+        app.onNodeWithText("Compartir en vivo").performClick()
+        app.onNodeWithText("Compartir").performClick()
+        app.waitUntilAtLeastOneExists(hasText("Enviar invitación"), 40_000)
+        val vm = ViewModelProvider(app.activity)[ShoppingViewModel::class.java]
+        val message = vm.invite.value!!.let { it.invitation.message(it.listName) }
+        app.onNodeWithText("Listo").performClick()
+        waitFor("Compartida en vivo")
+
+        OtherPhone("beto").use { beto ->
+            val list = beto.join(message)
+            assertEquals(8, beto.items(list).size)
+
+            beto.toggle(list, "Huevos", needed = false)
+            waitFor("Falta comprar · 7")
+            app.onNodeWithText("Azúcar").performClick()
+            beto.waitUntil(list) { items -> items.any { it.name == "Azúcar" && !it.needed } }
+
+            // Quien administra el servidor ve que hay artículos, pero no cuáles ni cómo están.
+            val stored = JSONObject(readAsAdmin("lists")).getJSONArray("documents").let { lists ->
+                (0 until lists.length()).joinToString { index ->
+                    val listId = lists.getJSONObject(index).getString("name").substringAfterLast('/')
+                    lists.getJSONObject(index).toString() + readAsAdmin("lists/$listId/items?pageSize=100")
+                }
+            }
+            assertEquals(1 + 8 * 3, Regex("bytesValue").findAll(stored).count())
+            assertFalse(stored.contains("stringValue") || stored.contains("booleanValue"))
+            assertFalse("la clave no se sube", (stored + readAsAdmin("invites")).contains(Invitation.parse(message)!!.key.hex))
+
+            app.onNodeWithContentDescription("Más opciones").performClick()
+            app.onNodeWithText("Dejar de compartir").performClick()
+            app.onNodeWithText("Aceptar").performClick()
+            app.waitUntilDoesNotExist(hasText("Compartida en vivo"), 40_000)
+            waitFor("Falta comprar · 6") // la copia queda
+            assertEquals(8, beto.items(list).size)
+        }
+    }
+
+    companion object {
+        @BeforeClass @JvmStatic fun simulado() = useLocalFirebase(FirebaseApp.getInstance())
+    }
+}

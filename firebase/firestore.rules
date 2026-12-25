@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Quién puede entrar a las listas compartidas. El contenido llega cifrado desde los teléfonos y
+// acá no se puede leer: solo se controla que tenga forma de dato cifrado. Se pegan en Firebase > Firestore > Reglas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function listPath(listId) { return /databases/$(database)/documents/lists/$(listId); }
+    function memberPath(listId) {
+      return /databases/$(database)/documents/lists/$(listId)/members/$(request.auth.uid);
+    }
+    function isMember(listId) { return signedIn() && exists(memberPath(listId)); }
+    // 12 bytes de nonce, 16 de verificación y al menos un bloque de 32.
+    function sealed(value) { return value is bytes && value.size() >= 60 && value.size() <= 1024; }
+
+    // Las invitaciones valen 48 horas desde que el servidor las recibió.
+    function current(invite) { return invite.createdAt + duration.value(48, 'h') > request.time; }
+    function invited(listId, code) {
+      let invite = get(/databases/$(database)/documents/invites/$(code)).data;
+      return invite.listId == listId && current(invite);
+    }
+
+    match /lists/{listId} {
+      allow get, delete: if isMember(listId);
+      // Quien crea la lista entra como integrante en la misma operación.
+      allow create: if signedIn() && validList() && existsAfter(memberPath(listId));
+      allow update: if isMember(listId) && validList();
+
+      function validList() {
+        return request.resource.data.keys().hasOnly(['name']) && sealed(request.resource.data.name);
+      }
+
+      match /members/{uid} {
+        allow read: if isMember(listId);
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['code'])
+          && (exists(listPath(listId))
+            ? invited(listId, request.resource.data.code)
+            : existsAfter(listPath(listId)));
+        allow delete: if signedIn() && uid == request.auth.uid;
+      }
+
+      match /items/{itemId} {
+        allow read, delete: if isMember(listId);
+        allow create, update: if isMember(listId)
+          && request.resource.data.keys().hasOnly(['name', 'note', 'needed'])
+          && sealed(request.resource.data.name)
+          && sealed(request.resource.data.note)
+          && sealed(request.resource.data.needed);
+      }
+    }
+
+    // El código es la llave: se puede abrir si se conoce, pero no listar.
+    match /invites/{code} {
+      allow get: if signedIn() && current(resource.data);
+      allow create: if isMember(request.resource.data.listId)
+        && request.resource.data.keys().hasOnly(['listId', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && code.matches('^[A-Z2-9]{10}$');
+    }
+  }
+}

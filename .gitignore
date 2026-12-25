@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+node_modules/
+firebase/package-lock.json
+*.log
+*.p12
+*.keystore
+*.jks
+clave.txt
+app/google-services.json
