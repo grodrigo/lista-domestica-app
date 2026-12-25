@@ -58,7 +58,7 @@ Para incluirlas, con tu propio proyecto Firebase en el plan gratuito:
 - Si cambian las tablas de `ShoppingData.kt`, hay que subir `version` y escribir la migración.
 - Cada propuesta se prueba en GitHub: lógica, reglas de acceso y uso real en un emulador, incluida
   la actualización desde la versión anterior.
-- El APK se firma con una clave que está solo en los secretos de GitHub y en la copia del dueño
+- El APK se firma con una clave que está solo en el secreto `PUBLICACION` de GitHub y en la copia del dueño
   (`firma/crear-firma.sh`).
 
 ## Licencia

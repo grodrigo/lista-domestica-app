@@ -102,31 +102,31 @@ jobs:
     permissions:
       contents: write
     env:
-      FIRMA_BASE64: ${{ secrets.FIRMA_BASE64 }}
-      FIRMA_CLAVE: ${{ secrets.FIRMA_CLAVE }}
-      FIREBASE_JSON: ${{ secrets.FIREBASE_JSON }}
+      # Un solo secreto con la firma, su contraseña y el google-services.json. Ver firma/crear-firma.sh
+      PUBLICACION: ${{ secrets.PUBLICACION }}
     steps:
-      - if: env.FIRMA_BASE64 == ''
-        run: echo "::warning::No hay clave de firma, así que no se publica. Ver firma/crear-firma.sh"
-      - if: env.FIRMA_BASE64 != ''
+      - if: env.PUBLICACION == ''
+        run: echo "::warning::Falta el secreto PUBLICACION, así que no se publica. Ver firma/crear-firma.sh"
+      - if: env.PUBLICACION != ''
         uses: actions/checkout@v4
-      - if: env.FIRMA_BASE64 != ''
+      - if: env.PUBLICACION != ''
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
           cache: gradle
       - name: Armar, firmar y publicar
-        if: env.FIRMA_BASE64 != ''
+        if: env.PUBLICACION != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          export FIRMA_ARCHIVO="$RUNNER_TEMP/firma.p12"
-          echo "$FIRMA_BASE64" | base64 -d > "$FIRMA_ARCHIVO"
-          if [ -n "$FIREBASE_JSON" ]; then echo "$FIREBASE_JSON" > app/google-services.json
-          else echo "::warning::Sin el secreto FIREBASE_JSON, esta versión sale sin listas en vivo"; fi
+          DIR="$(mktemp -d)"
+          trap 'rm -rf "$DIR" app/google-services.json' EXIT
+          tr -d '[:space:]' <<< "$PUBLICACION" | base64 -d | tar -xz -C "$DIR"
+          export FIRMA_ARCHIVO="$DIR/firma.p12" FIRMA_CLAVE="$(cat "$DIR/clave.txt")"
+          echo "::add-mask::$FIRMA_CLAVE"
+          cp "$DIR/google-services.json" app/
           chmod +x gradlew && ./gradlew --no-daemon assembleRelease
-          rm "$FIRMA_ARCHIVO"
           cp app/build/outputs/apk/release/app-release.apk ListaDomestica.apk
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ListaDomestica.apk
           gh release create "build-${{ github.run_number }}" ListaDomestica.apk \

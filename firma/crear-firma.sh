@@ -1,49 +1,32 @@
 #!/usr/bin/env bash
-# Crea la clave con la que se firma la app, la guarda en los secretos de GitHub y pide el APK.
-# Se corre UNA sola vez, en tu computadora. Necesita gh (con sesión iniciada) y keytool o Docker.
+# Crea la clave con la que se firma la app y la deja, junto con la configuración de Firebase, en un
+# solo archivo de texto. Se corre UNA sola vez. Necesita keytool (viene con Java).
 #
-#   firma/crear-firma.sh usuario/repositorio [otro/repositorio ...]
+#   firma/crear-firma.sh google-services.json carpeta-de-salida
+#
+# El contenido de publicacion.txt se pega en GitHub: Settings > Secrets and variables > Actions >
+# New repository secret, con el nombre PUBLICACION. Ese mismo archivo es la copia de seguridad.
 set -euo pipefail
 
-[ $# -gt 0 ] || { echo "Uso: $0 usuario/repositorio [otro/repositorio ...]"; exit 1; }
-DIR="${CARPETA:-$HOME/lista-domestica-firma}"
+[ $# -eq 2 ] || { echo "Uso: $0 google-services.json carpeta-de-salida"; exit 1; }
+SALIDA="$2/publicacion.txt"
+[ ! -e "$SALIDA" ] || { echo "Ya existe $SALIDA. No la reemplazo: la app instalada no se podría actualizar más."; exit 1; }
+
 umask 077
-
-command -v gh >/dev/null || { echo "Falta gh: https://cli.github.com"; exit 1; }
-if [ -e "$DIR/firma.p12" ]; then
-  echo "Ya hay una clave en $DIR. No la reemplazo: la app instalada no se podría actualizar más."; exit 1
-fi
-for REPO in "$@"; do
-  SECRETOS="$(gh secret list --repo "$REPO")" || { echo "No puedo entrar a $REPO"; exit 1; }
-  if grep -q '^FIRMA_BASE64' <<< "$SECRETOS"; then echo "$REPO ya tiene una clave. No la reemplazo."; exit 1; fi
-done
-
-mkdir -p "$DIR"
+DIR="$(mktemp -d)"
+trap 'rm -rf "$DIR"' EXIT
 CLAVE="$(openssl rand -hex 24)"
 export CLAVE
-ARGS=(-genkeypair -storetype PKCS12 -alias lista-domestica -keyalg RSA -keysize 4096 -validity 18250
-  -dname "CN=Lista Domestica" -storepass:env CLAVE -keypass:env CLAVE)
-if command -v keytool >/dev/null; then
-  keytool "${ARGS[@]}" -keystore "$DIR/firma.p12"
-else
-  docker run --rm --user "$(id -u):$(id -g)" -e CLAVE -v "$DIR:/firma" eclipse-temurin:17 \
-    keytool "${ARGS[@]}" -keystore /firma/firma.p12
-fi
+
+keytool -genkeypair -storetype PKCS12 -alias lista-domestica -keyalg RSA -keysize 4096 -validity 18250 \
+  -dname "CN=Lista Domestica" -storepass:env CLAVE -keypass:env CLAVE -keystore "$DIR/firma.p12"
 printf '%s\n' "$CLAVE" > "$DIR/clave.txt"
+cp "$1" "$DIR/google-services.json"
 
-for REPO in "$@"; do
-  base64 < "$DIR/firma.p12" | tr -d '\n' | gh secret set FIRMA_BASE64 --repo "$REPO"
-  printf '%s' "$CLAVE" | gh secret set FIRMA_CLAVE --repo "$REPO"
-  gh workflow run apk.yml --repo "$REPO" --ref main
-  echo "En unos minutos: https://github.com/$REPO/releases"
-done
+mkdir -p "$2"
+tar -cz -C "$DIR" firma.p12 clave.txt google-services.json | base64 | tr -d '\n' > "$SALIDA"
 
-echo
-echo "Listo. Guardá una copia de estos dos archivos fuera de esta computadora, por ejemplo en tu"
-echo "gestor de contraseñas. Si se pierden, no vas a poder actualizar la app:"
-echo "  $DIR/firma.p12"
-echo "  $DIR/clave.txt"
-echo
+echo "Guardá una copia de $SALIDA en un lugar privado. Si se pierde, no vas a poder actualizar la app."
 echo "Huella de la firma, para registrar la app en Firebase App Check (no es secreta):"
 openssl pkcs12 -in "$DIR/firma.p12" -passin env:CLAVE -clcerts -nokeys 2>/dev/null \
   | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
