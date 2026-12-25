@@ -55,7 +55,9 @@ test('sin invitación no se ve ni se cambia nada', async () => {
   for (const db of [beto, env.unauthenticatedContext().firestore()]) {
     await assertFails(getDoc(ref(db, 'lists/L')))
     await assertFails(getDocs(collection(db, 'lists')))
-    await assertFails(updateDoc(ref(db, 'lists/L'), { name: x() }))
+    await assertFails(updateDoc(ref(db, 'lists/L'), { name: x(90) }))
+    await assertFails(updateDoc(ref(db, 'lists/L'), { name: x() })) // escribir lo mismo también gasta cupo
+    await assertFails(updateDoc(ref(db, 'lists/L'), { 'members.beto': deleteField() }))
     await assertFails(deleteDoc(ref(db, 'lists/L')))
     await assertFails(getDoc(ref(db, 'users/ana')))
     await assertFails(setDoc(ref(db, 'users/ana'), { lists: [] }))

@@ -48,7 +48,9 @@ service cloud.firestore {
           && before().invite.createdAt + duration.value(48, 'h') > request.time
           && counted();
       }
-      function leaves() { return onlyMyself() && !(me() in after().members); }
+      function leaves() {
+        return onlyMyself() && me() in before().members && !(me() in after().members);
+      }
 
       function valid() {
         return after().keys().hasAll(['name', 'names', 'notes', 'needed', 'members'])
