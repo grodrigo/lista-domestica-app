@@ -14,19 +14,21 @@ service cloud.firestore {
     function me() { return request.auth.uid; }
     function after() { return request.resource.data; }
     function before() { return resource.data; }
+    // El mapa tiene exactamente esas claves, en cualquier orden.
+    function onlyHas(map, keys) { return map.keys().toSet() == keys.toSet(); }
 
     match /lists/{listId} {
       allow get: if request.auth != null && me() in before().members;
 
       allow create: if request.auth != null && valid()
-        && after().members.keys() == [me()].toSet()
+        && onlyHas(after().members, [me()])
         && !('invite' in after())
         && counted();
 
       allow update: if request.auth != null && valid() && (edits() || joins() || leaves());
 
       // Solo puede borrarla la última persona que queda.
-      allow delete: if request.auth != null && before().members.keys() == [me()].toSet();
+      allow delete: if request.auth != null && onlyHas(before().members, [me()]);
 
       function changed() { return after().diff(before()).affectedKeys(); }
       function onlyMyself() {
@@ -54,8 +56,8 @@ service cloud.firestore {
           && after().name is string && after().name.size() >= 80 && after().name.size() <= 600
           && after().members.size() <= 10
           && after().names.size() <= 200
-          && after().names.keys() == after().notes.keys()
-          && after().names.keys() == after().needed.keys()
+          && onlyHas(after().notes, after().names.keys())
+          && onlyHas(after().needed, after().names.keys())
           && sealed(after().names, 112000)
           && sealed(after().notes, 112000)
           && sealed(after().needed, 16000);
@@ -66,7 +68,7 @@ service cloud.firestore {
         return size >= 80 * fields.size() && size <= limit;
       }
       function validInvite() {
-        return after().invite.keys() == ['code', 'createdAt'].toSet()
+        return onlyHas(after().invite, ['code', 'createdAt'])
           && after().invite.createdAt == request.time
           && after().invite.code.matches('^[A-Z2-9]{10}$');
       }
@@ -82,7 +84,7 @@ service cloud.firestore {
       allow update: if request.auth != null && uid == me() && validUser() && releasesOnlyLeft();
 
       function validUser() {
-        return after().keys() == ['lists'].toSet()
+        return onlyHas(after(), ['lists'])
           && after().lists is list
           && after().lists.size() <= 10
           && after().lists.toSet().size() == after().lists.size();
