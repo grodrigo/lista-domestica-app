@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import ar.com.listadomestica.live.Invitation
 import com.google.firebase.FirebaseApp
-import org.json.JSONObject
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,15 +81,13 @@ class ScreenTest {
             beto.waitUntil(list) { items -> items.any { it.name == "Azúcar" && !it.needed } }
 
             // Quien administra el servidor ve que hay artículos, pero no cuáles ni cómo están.
-            val stored = JSONObject(readAsAdmin("lists")).getJSONArray("documents").let { lists ->
-                (0 until lists.length()).joinToString { index ->
-                    val listId = lists.getJSONObject(index).getString("name").substringAfterLast('/')
-                    lists.getJSONObject(index).toString() + readAsAdmin("lists/$listId/items?pageSize=100")
-                }
+            val stored = readAsAdmin("lists")
+            val sealed = Regex("\"([A-Za-z0-9+/=]{80,})\"").findAll(stored).map { it.groupValues[1] }.toList()
+            assertEquals(1 + 8 * 3, sealed.size)
+            val readable = stored + sealed.joinToString { String(Base64.getDecoder().decode(it), Charsets.ISO_8859_1) }
+            for (secret in listOf("Huevos", "Jab", "Supermercado", "true", "false", Invitation.parse(message)!!.key.hex)) {
+                assertFalse(secret, readable.contains(secret))
             }
-            assertEquals(1 + 8 * 3, Regex("bytesValue").findAll(stored).count())
-            assertFalse(stored.contains("stringValue") || stored.contains("booleanValue"))
-            assertFalse("la clave no se sube", (stored + readAsAdmin("invites")).contains(Invitation.parse(message)!!.key.hex))
 
             app.onNodeWithContentDescription("Más opciones").performClick()
             app.onNodeWithText("Dejar de compartir").performClick()

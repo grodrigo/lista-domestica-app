@@ -12,38 +12,44 @@ compra y para saber qué hay en casa.
   cosas y la próxima vez las muestra así. "Olvidar el orden" lo borra.
 - **Se comparte por WhatsApp** u otra app. Quien recibe el mensaje puede pegarlo en la suya.
 - **Respaldo** en un archivo, para cambiar de teléfono.
-- **Listas en vivo, opcionales**, si la compilás con tu propio proyecto Firebase.
+- **Listas en vivo, opcionales:** varias personas usan la misma lista a la vez, con una invitación
+  por mensaje y sin crear cuentas.
 
 ## Instalar
 Bajá `ListaDomestica.apk` de la página de versiones (*Releases*) y abrilo en el teléfono. Necesita
 Android 8 o posterior.
 
 ## Privacidad
-El APK publicado acá no pide permiso de Internet: no puede enviar nada a nadie. Las listas quedan
-en el teléfono y, si lo tenés activado, en la copia de seguridad de Android de tu cuenta.
+Las listas quedan en el teléfono y, si lo tenés activado, en la copia de seguridad de Android de tu
+cuenta. La app solo guarda en Internet las listas que decidas compartir en vivo, y cifradas
+(AES-256-GCM): la clave va en la invitación y nunca llega al servidor.
+
+De una lista en vivo, quien administra el servidor:
+- **no ve** nombres de listas ni de artículos, notas, ni qué falta;
+- **sí ve** cuántos artículos hay, su tamaño aproximado, cuándo cambian, qué identidades anónimas
+  participan y desde qué dirección se conectan;
+- **podría** borrarla o devolver una versión vieja.
+
+Quien deja una lista pierde el acceso, pero la clave no cambia. El cifrado no fue revisado por un
+especialista.
+
+## Límites de las listas en vivo
+Es un servicio gratuito, sin garantía de disponibilidad y solo para listas como estas. Admite 200
+artículos y 10 personas por lista, y 10 listas por teléfono. Si se agota o se corta, todo lo demás
+sigue funcionando. Lo que se comparte es responsabilidad de quienes participan; se puede denunciar
+un mal uso en *Issues*, sin pegar la invitación completa: alcanza con sus primeros 20 caracteres.
 
 ## Compilar
 Abrí la carpeta con Android Studio, o corré `./gradlew assembleDebug` con Java 17 y el SDK de Android.
-Kotlin, Jetpack Compose y Room.
+Kotlin, Jetpack Compose y Room. Así sale sin listas en vivo ni permiso de Internet.
 
-### Listas en vivo con tu propio Firebase
-Permiten que varias personas usen la misma lista a la vez. No están en el APK publicado porque
-necesitan un servidor, y cada quien debería usar el suyo:
+Para incluirlas, con tu propio proyecto Firebase en el plan gratuito:
 
-1. Creá un proyecto en Firebase, con una app Android `ar.com.listadomestica`.
+1. Creá el proyecto, con una app Android `ar.com.listadomestica`, y guardá su `google-services.json` en `app/`.
 2. Habilitá el acceso **Anónimo** en Authentication y creá la base en Firestore, en modo producción.
 3. Publicá las reglas de `firebase/firestore.rules`. Es un paso manual, cada vez que cambien.
-4. Guardá el `google-services.json` del proyecto en `app/` y compilá.
-
-"Compartir en vivo" crea una invitación de 48 horas. Funciona sin señal y se pone al día al volver.
-El contenido se cifra en el teléfono (AES-256-GCM) y la clave va en la invitación, nunca al servidor.
-
-- **Quien administra el servidor no ve** nombres de listas ni de artículos, notas, ni qué falta.
-- **Sí ve** cuántas listas y artículos hay, su tamaño aproximado, cuándo cambian, qué identidades
-  anónimas participan y desde qué dirección se conectan.
-- **Podría** borrar datos o devolver una versión vieja de un artículo.
-- Quien deja una lista pierde el acceso, pero la clave no cambia.
-- El cifrado no fue revisado por un especialista.
+4. Registrá la app en App Check con Play Integrity y la huella SHA-256 de tu firma. Cuando veas que
+   las solicitudes llegan verificadas, activá la exigencia para Firestore y Authentication.
 
 ## Cómo está hecho
 - La pantalla lee siempre la base local. `LiveSync` copia en ella lo que llega del servidor.
@@ -58,6 +64,10 @@ El contenido se cifra en el teléfono (AES-256-GCM) y la clave va en la invitaci
 ## Licencia
 [GPL-3.0](LICENSE). Podés usarla, modificarla y compartirla; si repartís una versión, tenés que
 compartir también su código. Se ofrece sin garantía.
+
+Permiso adicional, según la sección 7 de la GPL-3.0: podés combinar este programa con las bibliotecas
+de Firebase y de los servicios de Google Play, y distribuir el resultado, aunque sus licencias no
+sean compatibles con la GPL.
 
 ## Autoría
 El proyecto fue concebido, dirigido y validado por su responsable, utilizando herramientas de

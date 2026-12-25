@@ -18,7 +18,7 @@ android {
         targetSdk = 35
         // En GitHub Actions el número sube solo, así cada APK actualiza al anterior.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.6.0"
+        versionName = "0.7.0"
         // Solo las pruebas (-PfirebaseSimulado) hablan sin cifrar, con un Firebase local.
         manifestPlaceholders["cleartext"] = project.hasProperty("firebaseSimulado").toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -62,6 +62,7 @@ dependencies {
     if (withFirebase) {
         implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
         implementation("com.google.firebase:firebase-auth")
+        implementation("com.google.firebase:firebase-appcheck-playintegrity")
         implementation("com.google.firebase:firebase-firestore")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     }

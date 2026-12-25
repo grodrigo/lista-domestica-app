@@ -3,7 +3,9 @@ package ar.com.listadomestica.data
 import androidx.room.withTransaction
 import ar.com.listadomestica.cleanName
 import ar.com.listadomestica.learnOrder
+import ar.com.listadomestica.live.LiveEdit
 import ar.com.listadomestica.live.LiveItem
+import ar.com.listadomestica.live.LiveLimits
 import ar.com.listadomestica.live.ListKey
 import ar.com.listadomestica.live.LiveLists
 import ar.com.listadomestica.live.LiveRef
@@ -26,54 +28,75 @@ fun newItemRemoteId(key: ListKey, name: String, taken: Collection<String?>): Str
 
 /**
  * Cambios sobre las listas. Cada uno es una transacción: se aplica entero o no se aplica.
- * Si la lista se comparte en vivo, además lo envía a [live].
+ * Si la lista se comparte en vivo, además se envía a [live], todo junto y una vez guardado.
  */
 class ShoppingRepository(private val db: ShoppingDatabase, private val live: LiveLists) {
     private val dao = db.shoppingDao()
 
-    /** Anota artículos como faltantes. Los que ya están en la lista no se duplican. */
-    suspend fun addNeeded(listId: Long, entries: List<Pair<String, String>>) = db.withTransaction {
-        dao.list(listId)?.let { list ->
-            entries.forEach { (name, note) -> upsert(list, name, note, needed = true) }
+    /** Lo que hay que enviar al terminar la transacción, por lista y por artículo. */
+    private class Outbox {
+        val edits = linkedMapOf<LiveRef, MutableMap<String, LiveEdit?>>()
+
+        fun add(list: LiveRef, itemId: String, edit: LiveEdit?) {
+            val items = edits.getOrPut(list) { linkedMapOf() }
+            val previous = items[itemId]
+            items[itemId] =
+                if (edit == null || previous == null) edit
+                else LiveEdit(edit.name ?: previous.name, edit.note ?: previous.note, edit.needed ?: previous.needed)
         }
     }
 
-    suspend fun setNeeded(itemId: Long, needed: Boolean) = db.withTransaction {
+    private suspend fun <T> change(block: suspend Outbox.() -> T): T {
+        val outbox = Outbox()
+        val result = db.withTransaction { outbox.block() }
+        outbox.edits.forEach { (list, edits) -> live.edit(list, edits) }
+        return result
+    }
+
+    /**
+     * Anota artículos como faltantes. Los que ya están en la lista no se duplican.
+     * Devuelve false si alguno no entró, porque las listas en vivo tienen un tope.
+     */
+    suspend fun addNeeded(listId: Long, entries: List<Pair<String, String>>): Boolean = change {
+        val list = dao.list(listId) ?: return@change true
+        entries.map { (name, note) -> upsert(list, name, note, needed = true) }.all { it }
+    }
+
+    suspend fun setNeeded(itemId: Long, needed: Boolean) = change { markNeeded(itemId, needed) }
+
+    suspend fun needAll(listId: Long) = change {
+        dao.itemsOf(listId).filterNot { it.needed }.forEach { markNeeded(it.id, true) }
+    }
+
+    private suspend fun Outbox.markNeeded(itemId: Long, needed: Boolean) {
         dao.setNeeded(itemId, needed)
-        ifLive(itemId) { ref, id -> live.change(ref, id, needed = needed) }
+        send(itemId, LiveEdit(needed = needed))
     }
 
-    suspend fun needAll(listId: Long) = db.withTransaction {
-        dao.itemsOf(listId).filterNot { it.needed }.forEach { setNeeded(it.id, true) }
-    }
-
-    suspend fun editItem(itemId: Long, name: String, note: String) = db.withTransaction {
-        val item = dao.item(itemId) ?: return@withTransaction
+    suspend fun editItem(itemId: Long, name: String, note: String) = change {
+        val item = dao.item(itemId) ?: return@change
         val edited = item.copy(name = cleanName(name), note = cleanName(note))
-        if (edited.name.isEmpty() || edited == item) return@withTransaction
+        if (edited.name.isEmpty() || edited == item) return@change
         dao.updateItem(edited)
-        ifLive(itemId) { ref, id ->
-            live.change(ref, id, edited.name.takeIf { it != item.name }, edited.note.takeIf { it != item.note })
-        }
+        send(itemId, LiveEdit(edited.name.takeIf { it != item.name }, edited.note.takeIf { it != item.note }))
     }
 
-    suspend fun deleteItem(itemId: Long) = db.withTransaction {
-        ifLive(itemId) { ref, id -> live.remove(ref, id) }
+    suspend fun deleteItem(itemId: Long) = change {
+        send(itemId, null)
         dao.deleteItem(itemId)
     }
 
     /** Repone un artículo borrado, salvo que mientras tanto haya vuelto por otro lado. */
-    suspend fun undoDelete(item: ShoppingItemEntity) = db.withTransaction {
-        val list = dao.list(item.listId) ?: return@withTransaction
+    suspend fun undoDelete(item: ShoppingItemEntity) = change {
+        val list = dao.list(item.listId) ?: return@change
         val items = dao.itemsOf(list.id)
-        if (items.any { nameKey(it.name) == nameKey(item.name) }) return@withTransaction
+        if (items.any { nameKey(it.name) == nameKey(item.name) }) return@change
         val ref = list.liveRef
         val remoteId = ref?.let {
             item.remoteId?.takeIf { id -> items.none { it.remoteId == id } }
                 ?: newItemRemoteId(ref.key, item.name, items.map { it.remoteId })
         }
-        dao.insertItem(item.copy(remoteId = remoteId))
-        if (ref != null && remoteId != null) live.put(ref, remoteId, item.toLive())
+        sendNew(dao.insertItem(item.copy(remoteId = remoteId)), item)
     }
 
     suspend fun renameList(listId: Long, name: String) = db.withTransaction {
@@ -105,7 +128,7 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
      * Sin [replace], suma: nada se borra y los artículos repetidos quedan como en el respaldo.
      * Nunca toca las listas en vivo, porque el cambio les llegaría a los demás.
      */
-    suspend fun restore(backup: Backup, replace: Boolean) = db.withTransaction {
+    suspend fun restore(backup: Backup, replace: Boolean) = change {
         if (replace) dao.deleteLocalLists()
         backup.lists.forEach { saved ->
             val name = cleanName(saved.name)
@@ -121,31 +144,35 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
         }
     }
 
-    private suspend fun upsert(list: ShoppingListEntity, name: String, note: String, needed: Boolean) {
+    /** Devuelve false si la lista en vivo ya está completa. */
+    private suspend fun Outbox.upsert(list: ShoppingListEntity, name: String, note: String, needed: Boolean): Boolean {
         val cleaned = cleanName(name)
-        if (cleaned.isEmpty()) return
+        if (cleaned.isEmpty()) return true
         val items = dao.itemsOf(list.id)
         val existing = items.firstOrNull { nameKey(it.name) == nameKey(cleaned) }
         if (existing == null) {
             val ref = list.liveRef
-            val remoteId = ref?.let { newItemRemoteId(it.key, cleaned, items.map { item -> item.remoteId }) }
+            if (ref != null && items.size >= LiveLimits.ITEMS) return false
             val item = ShoppingItemEntity(
-                listId = list.id, name = cleaned, note = cleanName(note), needed = needed, remoteId = remoteId
+                listId = list.id, name = cleaned, note = cleanName(note), needed = needed,
+                remoteId = ref?.let { newItemRemoteId(it.key, cleaned, items.map { item -> item.remoteId }) }
             )
-            dao.insertItem(item)
-            if (ref != null && remoteId != null) live.put(ref, remoteId, item.toLive())
+            sendNew(dao.insertItem(item), item)
         } else {
             val newNote = cleanName(note).ifEmpty { existing.note }
             dao.updateItem(existing.copy(note = newNote, needed = needed))
-            ifLive(existing.id) { ref, id ->
-                live.change(ref, id, note = newNote.takeIf { it != existing.note }, needed = needed)
-            }
+            send(existing.id, LiveEdit(note = newNote.takeIf { it != existing.note }, needed = needed))
         }
+        return true
     }
 
-    private suspend fun ifLive(itemId: Long, send: (list: LiveRef, itemId: String) -> Unit) {
+    private suspend fun Outbox.sendNew(itemId: Long, item: ShoppingItemEntity) =
+        send(itemId, LiveEdit(item.name, item.note, item.needed))
+
+    /** Si el artículo es de una lista en vivo, deja el cambio listo para enviar. */
+    private suspend fun Outbox.send(itemId: Long, edit: LiveEdit?) {
         val item = dao.item(itemId) ?: return
         val ref = dao.list(item.listId)?.liveRef ?: return
-        send(ref, item.remoteId ?: return)
+        add(ref, item.remoteId ?: return, edit)
     }
 }

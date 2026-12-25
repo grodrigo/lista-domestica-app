@@ -43,3 +43,7 @@ echo "Listo. Guardá una copia de estos dos archivos fuera de esta computadora, 
 echo "gestor de contraseñas. Si se pierden, no vas a poder actualizar la app:"
 echo "  $DIR/firma.p12"
 echo "  $DIR/clave.txt"
+echo
+echo "Huella de la firma, para registrar la app en Firebase App Check (no es secreta):"
+openssl pkcs12 -in "$DIR/firma.p12" -passin env:CLAVE -clcerts -nokeys 2>/dev/null \
+  | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2

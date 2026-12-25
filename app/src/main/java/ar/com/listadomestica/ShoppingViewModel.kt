@@ -16,6 +16,7 @@ import ar.com.listadomestica.data.toJson
 import ar.com.listadomestica.data.liveRef
 import ar.com.listadomestica.live.Invitation
 import ar.com.listadomestica.live.LiveException
+import ar.com.listadomestica.live.LiveLimits
 import ar.com.listadomestica.live.LiveProblem
 import ar.com.listadomestica.live.LiveSync
 import ar.com.listadomestica.live.NoLiveLists
@@ -166,8 +167,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: LiveException) {
                 notify(
                     when (e.problem) {
-                        LiveProblem.BAD_CODE -> "Esa invitación no sirve o ya venció"
+                        LiveProblem.BAD_CODE ->
+                            "La invitación no sirve, venció o la lista está completa (${LiveLimits.PEOPLE} personas)"
                         LiveProblem.NO_ACCESS -> "El servidor no lo permitió"
+                        LiveProblem.TOO_MANY_LISTS -> "Podés estar en ${LiveLimits.LISTS} listas en vivo como máximo"
+                        LiveProblem.TOO_MANY_ITEMS -> "En vivo entran hasta ${LiveLimits.ITEMS} artículos por lista"
                         LiveProblem.NO_CONNECTION -> "No se pudo conectar. Probá de nuevo con Internet"
                     }
                 )
@@ -182,7 +186,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     /** Si un artículo ya existe en la lista, lo vuelve a anotar como faltante en vez de duplicarlo. */
     fun addItems(entries: List<Pair<String, String>>) {
         val listId = currentList.value?.id ?: return
-        write { repository.addNeeded(listId, entries) }
+        write {
+            if (!repository.addNeeded(listId, entries)) {
+                notify("La lista está completa: en vivo entran hasta ${LiveLimits.ITEMS} artículos")
+            }
+        }
     }
 
     fun setNeeded(item: ShoppingItemEntity, needed: Boolean) {
