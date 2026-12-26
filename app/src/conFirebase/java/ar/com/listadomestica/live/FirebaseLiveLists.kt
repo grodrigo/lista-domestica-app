@@ -79,7 +79,7 @@ class FirebaseLiveLists(
             ))
             .set(invite(id), mapOf(
                 "listId" to list.id,
-                "key" to encode(invitation.wrapping.seal("$id/key", list.key.hex)),
+                "key" to encode(invitation.key.seal("$id/key", list.key.hex)),
                 "createdAt" to FieldValue.serverTimestamp()
             ))
         if (previous != null && previous != id) batch.delete(invite(previous))
@@ -92,7 +92,7 @@ class FirebaseLiveLists(
         val id = withContext(Dispatchers.Default) { invitation.id }
         val ref = try {
             val invite = invite(id).get(Source.SERVER).await()
-            val key = decode(invite.get("key"))?.let { invitation.wrapping.open("$id/key", it) }
+            val key = decode(invite.get("key"))?.let { invitation.key.open("$id/key", it) }
             val listId = invite.getString("listId")
             if (key == null || !ListKey.isValid(key) || listId == null) throw LiveException(LiveProblem.BAD_CODE)
             val ref = LiveRef(listId, ListKey(key))

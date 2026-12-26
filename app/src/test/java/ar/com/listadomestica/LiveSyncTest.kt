@@ -150,11 +150,11 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
         val one = Invitation("abeja-lapiz-abaco"); val same = Invitation("abeja-lapiz-abaco")
         val other = Invitation("abeja-abaco-lapiz")
         assertEquals(one.id, same.id)
-        assertEquals(one.wrapping, same.wrapping)
+        assertEquals(one.key, same.key)
         assertEquals(32, one.id.length)
         assertNotEquals(one.id, other.id)
-        assertNotEquals(one.wrapping, other.wrapping)
-        assertFalse(one.wrapping.hex.contains(one.id))
+        assertNotEquals(one.key, other.key)
+        assertFalse(one.key.hex.contains(one.id))
     }
 
     @Test fun elDiccionarioNoTieneSorpresas() {

@@ -6,9 +6,9 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 private const val HOURS = 24
-private const val ROUNDS = 300_000
-private const val ID_BYTES = 16
-private const val KEY_BYTES = 32
+// Con 300.000 tardaba 22 segundos en un emulador; así, menos de uno.
+private const val ROUNDS = 20_000
+private const val KEY_BITS = 256
 
 private val dictionary by lazy { WORDS.toSet() }
 private val joined = Regex("(?<![\\p{L}-])\\p{L}+-\\p{L}+-\\p{L}+(?![\\p{L}-])")
@@ -18,18 +18,17 @@ private val separators = Regex("[\\s,.*-]+")
  * Tres palabras que permiten entrar a una lista, como «pesca-lapiz-tortuga». Son más de mil millones
  * de combinaciones: no se pueden probar todas contra el servidor en el día que duran.
  *
- * De las palabras salen dos cosas, a propósito lentas de calcular: [id], el lugar del servidor donde
- * está la invitación, y [wrapping], que descifra la clave de la lista guardada ahí. Las palabras no
- * se suben. Tardan en calcularse, así que no hay que pedirlos desde la pantalla.
+ * De las palabras sale una clave, que da dos cosas: [id], el lugar del servidor donde está la
+ * invitación, y el cifrado de la clave de la lista guardada ahí. Las palabras no se suben.
  */
 data class Invitation(val words: String) {
-    private val derived by lazy {
-        val spec = PBEKeySpec(words.toCharArray(), "lista-domestica/invitacion".toByteArray(), ROUNDS, (ID_BYTES + KEY_BYTES) * 8)
-        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-            .joinToString("") { "%02x".format(it) }
+    /** Es lenta de calcular a propósito, para encarecer las pruebas. No pedirla desde la pantalla. */
+    val key: ListKey by lazy {
+        val spec = PBEKeySpec(words.toCharArray(), "lista-domestica/invitacion".toByteArray(), ROUNDS, KEY_BITS)
+        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        ListKey(bytes.joinToString("") { "%02x".format(it) })
     }
-    val id: String get() = derived.take(ID_BYTES * 2)
-    val wrapping: ListKey get() = ListKey(derived.drop(ID_BYTES * 2))
+    val id: String get() = key.itemId("invitacion")
 
     fun message(listName: String): String =
         "Te invito a mi lista «$listName» en Lista Doméstica.\n\n" +
