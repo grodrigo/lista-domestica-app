@@ -5,6 +5,7 @@ APP="$(sed -n 's/.*applicationId = "\(.*\)".*/\1/p' app/build.gradle.kts)"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
+adb shell settings put global hide_error_dialogs 1 # los del emulador, cuando la máquina va lenta
 # Barra de estado prolija: hora fija, batería llena y sin notificaciones.
 adb shell settings put global sysui_demo_allowed 1
 demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
