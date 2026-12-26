@@ -57,6 +57,8 @@ def start():
 old, new = sys.argv[1:]
 subprocess.run(["adb", "uninstall", APP], capture_output=True)
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+# Los avisos del propio emulador, cuando la máquina va lenta, tapan la app.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", old)
 start()
 wait("Falta comprar · 7")

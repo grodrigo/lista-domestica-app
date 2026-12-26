@@ -28,6 +28,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Con cuántos se comparte una lista, para mostrar debajo del nombre. [people] es 0 si todavía no se sabe. */
+fun sharingText(isLive: Boolean, people: Int) = when {
+    !isLive -> "Sin compartir"
+    people == 0 -> "Compartida"
+    people == 1 -> "Solo vos por ahora"
+    else -> "Compartida entre $people"
+}
+
 class Invite(val listName: String, val invitation: Invitation)
 
 /** Aviso breve al pie. Si [undo] no es null, se ofrece «Deshacer». */
@@ -63,6 +71,7 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     val lists = dao.observeLists().stateIn(viewModelScope, whileVisible, emptyList())
 
     val currentList = shopping.currentList.stateIn(viewModelScope, whileVisible, null)
+    val people = liveSync.people
     val items = shopping.currentItems.stateIn(viewModelScope, whileVisible, emptyList())
 
     init {
@@ -125,7 +134,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun joinLive(text: String) {
         val invitation = Invitation.parse(text) ?: return
-        connect { selectList(liveSync.join(invitation)) }
+        connect {
+            val joined = liveSync.join(invitation)
+            selectList(joined.listId)
+            if (!joined.isNew) notify("Ya estás en esta lista")
+        }
     }
 
     fun leaveLive(list: ShoppingListEntity) = connect {

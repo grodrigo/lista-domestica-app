@@ -88,11 +88,20 @@ class ScreenTest {
         val vm = ViewModelProvider(app.activity)[ShoppingViewModel::class.java]
         val message = vm.invite.value!!.let { it.invitation.message(it.listName) }
         app.onNodeWithText("Listo").performClick()
-        waitFor("Compartida en vivo")
+        waitFor("Solo vos por ahora")
+
+        app.onNodeWithContentDescription("Más opciones").performClick()
+        app.onNodeWithText("Versión", substring = true).assertExists()
+        app.onNodeWithText("Unirme a una lista").performClick()
+        app.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(message)
+        app.onNode(hasText("Unirme") and hasClickAction()).performClick()
+        app.waitUntilAtLeastOneExists(hasText("Ya estás en esta lista"), 40_000)
+        waitFor("Solo vos por ahora")
 
         OtherPhone("beto").use { beto ->
             val list = beto.join(message)
             assertEquals(8, beto.items(list).size)
+            waitFor("Compartida entre 2")
 
             beto.toggle(list, "Huevos", needed = false)
             waitFor("Falta comprar · 7")
@@ -106,14 +115,14 @@ class ScreenTest {
             val sealed = Regex("\"([A-Za-z0-9+/=]{80,})\"").findAll(stored).map { it.groupValues[1] }.toList()
             assertEquals("nombre, artículos, palabras y clave", 1 + 8 * 3 + 2, sealed.size)
             val readable = stored + sealed.joinToString { String(Base64.getDecoder().decode(it), Charsets.ISO_8859_1) }
-            for (secret in listOf("Huevos", "Jab", "Supermercado", "true", "false", key, words)) {
+            for (secret in listOf("Huevos", "tocador", "Supermercado", "true", "false", key, words)) {
                 assertFalse(secret, readable.contains(secret))
             }
 
             app.onNodeWithContentDescription("Más opciones").performClick()
             app.onNodeWithText("Dejar de compartir").performClick()
             app.onNodeWithText("Aceptar").performClick()
-            app.waitUntilDoesNotExist(hasText("Compartida en vivo"), 40_000)
+            app.waitUntilAtLeastOneExists(hasText("Sin compartir"), 40_000)
             waitFor("Falta comprar · 6") // la copia queda
             assertEquals(8, beto.items(list).size)
         }

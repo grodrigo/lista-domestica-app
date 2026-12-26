@@ -9,11 +9,14 @@ import ar.com.listadomestica.data.liveRef
 import ar.com.listadomestica.data.toLive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +29,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, private val writes: Mutex) {
     private val dao = db.shoppingDao()
+    private val peopleState = MutableStateFlow(emptyMap<String, Int>())
+
+    /** Cuántos teléfonos comparten cada lista, por identificador del servidor. */
+    val people = peopleState.asStateFlow()
 
     suspend fun share(listId: Long) {
         val list = dao.list(listId) ?: return
@@ -42,17 +49,19 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
         }
     }
 
-    /** Devuelve el id local de la lista. */
-    suspend fun join(invitation: Invitation): Long {
+    /** [isNew] es false si este teléfono ya estaba en la lista. */
+    class Joined(val listId: Long, val isNew: Boolean)
+
+    suspend fun join(invitation: Invitation): Joined {
         checkSlot()
         val joined = live.join(invitation)
-        dao.listByRemoteId(joined.ref.id)?.let { return it.id }
+        dao.listByRemoteId(joined.ref.id)?.let { return Joined(it.id, isNew = false) }
         return db.withTransaction {
             val id = dao.insertList(
                 ShoppingListEntity(name = joined.name, remoteId = joined.ref.id, liveKey = joined.ref.key.hex)
             )
             joined.items.forEach { (remoteId, item) -> dao.insertItem(item.toEntity(id, remoteId)) }
-            id
+            Joined(id, isNew = true)
         }
     }
 
@@ -121,6 +130,7 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
 
     /** Copia una novedad en la base local. El orden del recorrido es de cada teléfono y no se toca. */
     internal suspend fun mirror(remoteId: String, update: LiveUpdate) = db.withTransaction {
+        peopleState.update { it + (remoteId to update.people) }
         val list = dao.listByRemoteId(remoteId) ?: return@withTransaction
         update.name?.let { if (it != list.name) dao.renameList(list.id, it) }
         val remote = update.items

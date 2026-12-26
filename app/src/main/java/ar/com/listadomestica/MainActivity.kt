@@ -114,6 +114,7 @@ private fun ShoppingScreen(
 
     val connecting by vm.connecting.collectAsStateWithLifecycle()
     val invite by vm.invite.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
     val isLive = current?.remoteId != null
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -157,9 +158,13 @@ private fun ShoppingScreen(
                     Column {
                         Text(current?.name ?: "Lista Doméstica", fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isLive) {
-                            Text("Compartida en vivo", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary)
+                        if (vm.canShareLive && current != null) {
+                            Text(
+                                sharingText(isLive, people[current?.remoteId] ?: 0),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isLive) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 },
@@ -213,6 +218,8 @@ private fun ShoppingScreen(
                                 // Drive y otros no siempre informan el tipo JSON; se valida al leer.
                                 openBackup.launch(arrayOf("*/*"))
                             })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Versión ${appVersion(context)}") }, onClick = {}, enabled = false)
                         }
                     }
                 }
@@ -321,6 +328,9 @@ private fun ShoppingScreen(
         RestoreDialog(backup, vm.canShareLive, onRestore = { replace -> vm.restore(backup, replace) }, onDismiss = vm::cancelRestore)
     }
 }
+
+private fun appVersion(context: Context) =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
 private fun canPinWidget(context: Context) =
     context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
