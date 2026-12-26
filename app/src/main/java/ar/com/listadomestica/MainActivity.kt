@@ -493,7 +493,7 @@ private fun JoinDialog(onJoin: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             OutlinedTextField(
                 text, { text = it }, label = { Text("Las tres palabras") },
-                placeholder = { Text("pesca-lapiz-tortuga") },
+                placeholder = { Text("luna naranja tortuga") },
                 supportingText = { Text("Están en el mensaje de invitación.") },
                 modifier = Modifier.fillMaxWidth(), maxLines = 6
             )
@@ -512,7 +512,7 @@ private fun InviteDialog(invite: Invite, onSend: () -> Unit, onDismiss: () -> Un
         title = { Text("Invitar a «${invite.listName}»") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(invite.invitation.words, style = MaterialTheme.typography.titleLarge)
+                Text(invite.invitation.spoken, style = MaterialTheme.typography.titleLarge)
                 Text("Con estas palabras se entra a la lista durante 24 horas. Podés dictarlas o enviarlas.")
             }
         },

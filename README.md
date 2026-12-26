@@ -76,7 +76,7 @@ Un *fork* no usa la firma ni el Firebase de este proyecto: cada quien tiene los 
 1. **Hacé el fork** y habilitá las acciones en la pestaña *Actions*.
 2. **Elegí un nombre propio:** cambiá `applicationId` en `app/build.gradle.kts` (por ejemplo,
    `com.tunombre.lista`), y el nombre visible, `android:label`, en `app/src/main/AndroidManifest.xml`.
-   El resto no hace falta tocarlo.
+   En `Invitation.kt`, poné tu dirección en `PROJECT_URL`: va en los mensajes de invitación.
 3. **Creá tu firma.** Es la clave que le dice a Android que las actualizaciones son tuyas:
 
    ```
