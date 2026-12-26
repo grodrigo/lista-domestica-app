@@ -18,7 +18,7 @@ android {
         targetSdk = 35
         // En GitHub Actions el número sube solo, así cada APK actualiza al anterior.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.7.0"
+        versionName = "0.8.0"
         // Solo las pruebas (-PfirebaseSimulado) hablan sin cifrar, con un Firebase local.
         manifestPlaceholders["cleartext"] = project.hasProperty("firebaseSimulado").toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

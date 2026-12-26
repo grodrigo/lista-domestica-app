@@ -40,8 +40,6 @@ import kotlinx.coroutines.withContext
 
 class Invite(val listName: String, val invitation: Invitation)
 
-private class Purchase(val listId: Long, val itemId: Long, val at: Long)
-
 /** Aviso breve al pie. Si [undo] no es null, se ofrece «Deshacer». */
 class Notice(val text: String, val undo: (() -> Unit)? = null)
 
@@ -60,8 +58,8 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     private val selectedId = MutableStateFlow(prefs.getLong("list", -1L))
     private val whileVisible = SharingStarted.WhileSubscribed(5_000)
 
-    /** Lo último que se tildó, para aprender el orden del recorrido. Solo se toca dentro de [write]. */
-    private var lastPurchase: Purchase? = null
+    /** La compra en curso, para aprender el orden del recorrido. Solo se toca dentro de [write]. */
+    private var trip = Trip()
 
     private val noticeChannel = Channel<Notice>(Channel.BUFFERED)
     val notices = noticeChannel.receiveAsFlow()
@@ -195,36 +193,39 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNeeded(item: ShoppingItemEntity, needed: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        var purchaseBefore: Purchase? = null
+        var tripBefore = Trip()
         var orderBefore = emptyMap<Long, Int?>()
         write {
             repository.setNeeded(item.id, needed)
-            val previous = lastPurchase
-            purchaseBefore = previous
+            tripBefore = trip
             if (needed) {
-                if (previous?.itemId == item.id) lastPurchase = null
+                trip = trip.returned(item.id)
             } else {
-                if (previous != null && previous.listId == item.listId && now - previous.at < SAME_TRIP_MILLIS) {
-                    orderBefore = repository.learn(item.listId, previous.itemId, item.id)
-                }
-                lastPurchase = Purchase(item.listId, item.id, now)
+                trip.previous(item.listId, now)?.let { orderBefore = repository.learn(item.listId, it, item.id) }
+                trip = trip.bought(item.listId, item.id, now)
             }
         }
         notify(if (needed) "${item.name}: falta comprar" else "${item.name}: ya tenemos") {
             write {
                 repository.setNeeded(item.id, !needed)
                 repository.restoreOrder(orderBefore)
-                lastPurchase = purchaseBefore
+                trip = tripBefore
             }
         }
     }
 
     fun forgetOrder(listId: Long) = write {
         dao.forgetOrder(listId)
-        lastPurchase = null
+        trip = Trip()
     }
 
-    fun needAll(listId: Long) = write { repository.needAll(listId) }
+    fun needAll(listId: Long) {
+        val now = SystemClock.elapsedRealtime()
+        write {
+            repository.needAll(listId)
+            trip = trip.planning(now)
+        }
+    }
 
     fun editItem(item: ShoppingItemEntity, name: String, note: String) = write { repository.editItem(item.id, name, note) }
 

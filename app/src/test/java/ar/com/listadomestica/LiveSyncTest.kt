@@ -21,16 +21,14 @@ import org.robolectric.annotation.Config
 class FakeLive : LiveLists {
     val sent = mutableListOf<String>()
     override suspend fun create(key: ListKey, name: String, items: Map<String, LiveItem>) = LiveRef("R", key)
-    override suspend fun invite(list: LiveRef) = Invitation(ID, "ABCDEFGH23", list.key)
-    override suspend fun join(invitation: Invitation) = LiveList(LiveRef("R", invitation.key), "Súper", emptyMap())
+    override suspend fun invite(list: LiveRef) = Invitation("pesca-lapiz-abeja")
+    override suspend fun join(invitation: Invitation) = LiveList(LiveRef("R", ListKey.create()), "Súper", emptyMap())
     override suspend fun leave(list: LiveRef) = Unit
     override fun observe(list: LiveRef): Flow<LiveUpdate> = emptyFlow()
     override fun rename(list: LiveRef, name: String) { sent += "nombre $name" }
     override fun edit(list: LiveRef, edits: Map<String, LiveEdit?>) {
         sent += edits.values.joinToString { it?.run { "$name/$note/$needed" } ?: "baja" }
     }
-
-    companion object { const val ID = "abcdefghij0123456789" }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -110,7 +108,7 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
     @Test fun hasta10ListasEnVivo() = runBlocking {
         val dao = db.shoppingDao()
         repeat(10) { dao.insertList(ShoppingListEntity(name = "$it", remoteId = "r$it", liveKey = ListKey.create().hex)) }
-        val invitation = Invitation(FakeLive.ID, newInviteCode(), ListKey.create())
+        val invitation = Invitation.create()
         for (attempt in listOf<suspend () -> Unit>({ sync.share(listId) }, { sync.join(invitation) })) {
             try { attempt(); fail() } catch (e: LiveException) { assertEquals(LiveProblem.TOO_MANY_LISTS, e.problem) }
         }
@@ -132,13 +130,36 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
         assertEquals(0, db.shoppingDao().listCount())
     }
 
-    @Test fun laInvitacionSeLeeDentroDelMensaje() {
-        repeat(200) {
-            val invitation = Invitation(FakeLive.ID, newInviteCode(), ListKey.create())
-            assertEquals(invitation, Invitation.parse(invitation.message("Súper-lista")))
-            assertEquals(invitation, Invitation.parse(" ${invitation.token}\n"))
-            assertNull("cortada", Invitation.parse(invitation.token.dropLast(1)))
-            assertNull("sin clave", Invitation.parse("${invitation.listId}-${invitation.code}"))
+    @Test fun laInvitacionSePuedeEscribirDeVariasManeras() {
+        repeat(500) {
+            val invitation = Invitation.create()
+            assertEquals(invitation, Invitation.parse(invitation.message("Mi-lista-verde del súper".repeat(5))))
+            assertEquals(invitation, Invitation.parse(" ${invitation.words.uppercase()}\n"))
+            assertEquals(invitation, Invitation.parse(invitation.words.replace("-", " ")))
+            assertEquals(invitation, Invitation.parse(invitation.words.replace("-", ", ")))
         }
+        assertEquals("abeja-lapiz-abaco", Invitation.parse("Abeja lápiz ÁBACO")!!.words)
+        assertEquals("elige la que sirve, no la del nombre", "abeja-lapiz-abaco",
+            Invitation.parse(Invitation("abeja-lapiz-abaco").message("casa-de-pepe"))!!.words)
+        for (wrong in listOf("", "abeja lapiz", "abeja lapiz abaco abeja", "abeja lapis abaco", "1234")) {
+            assertNull(wrong, Invitation.parse(wrong))
+        }
+    }
+
+    @Test fun deLasPalabrasSaleSiempreLoMismo() {
+        val one = Invitation("abeja-lapiz-abaco"); val same = Invitation("abeja-lapiz-abaco")
+        val other = Invitation("abeja-abaco-lapiz")
+        assertEquals(one.id, same.id)
+        assertEquals(one.key, same.key)
+        assertEquals(32, one.id.length)
+        assertNotEquals(one.id, other.id)
+        assertNotEquals(one.key, other.key)
+        assertFalse(one.key.hex.contains(one.id))
+    }
+
+    @Test fun elDiccionarioNoTieneSorpresas() {
+        assertEquals(WORDS.size, WORDS.toSet().size)
+        assertTrue(WORDS.size > 1000)
+        assertTrue(WORDS.all { it.matches(Regex("[a-z]{4,}")) && it == nameKey(it) })
     }
 }

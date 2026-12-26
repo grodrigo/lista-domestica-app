@@ -1,0 +1,60 @@
+package ar.com.listadomestica
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import ar.com.listadomestica.data.ShoppingDatabase
+import ar.com.listadomestica.data.ShoppingItemEntity
+import ar.com.listadomestica.data.ShoppingListEntity
+import com.google.firebase.FirebaseApp
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** No es una prueba: saca las imágenes del README. Solo corre desde capturas.yml. */
+@OptIn(ExperimentalTestApi::class)
+class Capturas {
+    @get:Rule val app = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @Test fun sacar() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("capturas") == "si")
+        useLocalFirebase(FirebaseApp.getInstance())
+        prepararListas()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            app.waitUntilAtLeastOneExists(hasText("Leche"), 20_000)
+            guardar("lista")
+
+            app.onNodeWithContentDescription("Más opciones").performClick()
+            app.onNodeWithText("Compartir en vivo").performClick()
+            app.onNodeWithText("Compartir").performClick()
+            app.waitUntilAtLeastOneExists(hasText("Enviar"), 40_000)
+            guardar("invitacion")
+        }
+    }
+
+    private fun prepararListas() = runBlocking {
+        val dao = ShoppingDatabase.get(ApplicationProvider.getApplicationContext()).shoppingDao()
+        val id = dao.insertList(ShoppingListEntity(name = "Supermercado", createdAt = 1))
+        listOf("Leche" to "x2", "Pan integral" to "", "Huevos" to "docena", "Tomates" to "1 kg", "Café" to "", "Yerba" to "")
+            .forEachIndexed { i, (name, note) -> dao.insertItem(ShoppingItemEntity(listId = id, name = name, note = note, position = i)) }
+        listOf("Aceite de oliva", "Arroz", "Azúcar", "Fideos", "Jabón")
+            .forEach { dao.insertItem(ShoppingItemEntity(listId = id, name = it, needed = false)) }
+        dao.insertList(ShoppingListEntity(name = "Ferretería", createdAt = 2))
+        dao.insertList(ShoppingListEntity(name = "Viaje", createdAt = 3))
+        Unit
+    }
+
+    private fun guardar(name: String) {
+        app.waitForIdle()
+        Thread.sleep(1500)
+        File(instrumentation.targetContext.filesDir, "$name.png").outputStream().use {
+            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+}

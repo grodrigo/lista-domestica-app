@@ -41,9 +41,9 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
 
     /** Devuelve el id local de la lista. */
     suspend fun join(invitation: Invitation): Long {
-        dao.listByRemoteId(invitation.listId)?.let { return it.id }
         checkSlot()
         val joined = live.join(invitation)
+        dao.listByRemoteId(joined.ref.id)?.let { return it.id }
         return db.withTransaction {
             val id = dao.insertList(
                 ShoppingListEntity(name = joined.name, remoteId = joined.ref.id, liveKey = joined.ref.key.hex)

@@ -35,6 +35,30 @@ class ShoppingOrderTest {
         }
     }
 
+    private val minute = 60_000L
+
+    @Test fun ensenanDosTildesCercanosDeLaMismaLista() {
+        val trip = Trip().bought(1, 10, now = 0)
+        assertEquals(null, Trip().previous(1, 0))
+        assertEquals(10L, trip.previous(1, 19 * minute))
+        assertEquals(null, trip.previous(1, 21 * minute))
+        assertEquals(null, trip.previous(2, minute))
+        assertEquals(null, trip.returned(10).previous(1, minute))
+        assertEquals(10L, trip.returned(11).previous(1, minute))
+    }
+
+    @Test fun repasarLaCasaNoEnsenaPeroLaCompraSiguienteSi() {
+        var trip = Trip().bought(1, 9, 0).planning(minute)
+        for (i in 2L..10L) { // un tilde por minuto, en casa
+            assertEquals(null, trip.previous(1, i * minute))
+            trip = trip.bought(1, i, i * minute)
+        }
+        val store = 16 * minute // seis minutos después, en el súper
+        assertEquals(null, trip.previous(1, store))
+        trip = trip.bought(1, 20, store)
+        assertEquals(20L, trip.previous(1, store + minute))
+    }
+
     @Test fun loNoAprendidoVaAlFinalYAlfabetico() {
         val items = listOf("Aceite" to null, "Café" to 1, "Huevos" to null, "Pan" to 0)
             .map { (name, position) -> ShoppingItemEntity(listId = 1, name = name, position = position) }

@@ -5,8 +5,9 @@ rules_version = '2';
 // prohibido. Los topes también están en la app (LiveLimits), pero los que valen son estos.
 //
 //   lists/{lista}   name, names{}, notes{}, needed{}   cifrados; los mapas van por artículo
-//                   members{uid: código}               quiénes participan y con qué código entraron
-//                   invite{code, createdAt}            la invitación vigente
+//                   members{uid: invitación}           quiénes participan y con cuál entraron
+//                   invite{id, words, createdAt}       la invitación vigente, para repetirla
+//   invites/{id}    listId, key, createdAt             lo que abre quien conoce las tres palabras
 //   users/{uid}     lists[]                            en qué listas está cada instalación
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,6 +17,10 @@ service cloud.firestore {
     function before() { return resource.data; }
     // El mapa tiene exactamente esas claves, en cualquier orden.
     function onlyHas(map, keys) { return map.keys().toSet() == keys.toSet(); }
+
+    function current(invite) { return invite.createdAt + duration.value(24, 'h') > request.time; }
+    function inviteId(list) { return list.get('invite', {}).get('id', ''); }
+    function invitePath(id) { return /databases/$(database)/documents/invites/$(id); }
 
     match /lists/{listId} {
       allow get: if request.auth != null && me() in before().members;
@@ -27,8 +32,9 @@ service cloud.firestore {
 
       allow update: if request.auth != null && valid() && (edits() || joins() || leaves());
 
-      // Solo puede borrarla la última persona que queda.
-      allow delete: if request.auth != null && onlyHas(before().members, [me()]);
+      // Solo puede borrarla la última persona que queda, junto con su invitación.
+      allow delete: if request.auth != null && onlyHas(before().members, [me()])
+        && (inviteId(before()) == '' || !existsAfter(invitePath(inviteId(before()))));
 
       function changed() { return after().diff(before()).affectedKeys(); }
       function onlyMyself() {
@@ -41,11 +47,11 @@ service cloud.firestore {
           && changed().hasOnly(['name', 'names', 'notes', 'needed', 'invite'])
           && (!changed().hasAny(['invite']) || validInvite());
       }
-      // Entra quien muestra el código vigente, durante 48 horas.
+      // Entra quien muestra la invitación vigente, durante 24 horas.
       function joins() {
         return onlyMyself()
-          && after().members[me()] == before().invite.code
-          && before().invite.createdAt + duration.value(48, 'h') > request.time
+          && after().members[me()] == before().invite.id
+          && current(before().invite)
           && counted();
       }
       function leaves() {
@@ -69,14 +75,36 @@ service cloud.firestore {
         let size = fields.values().join('').size();
         return size >= 80 * fields.size() && size <= limit;
       }
+      // Hay una sola invitación por lista: al cambiarla o quitarla, la anterior se borra.
       function validInvite() {
-        return onlyHas(after().invite, ['code', 'createdAt'])
-          && after().invite.createdAt == request.time
-          && after().invite.code.matches('^[A-Z2-9]{10}$');
+        let old = inviteId(before());
+        return (!('invite' in after()) || (onlyHas(after().invite, ['id', 'words', 'createdAt'])
+            && after().invite.createdAt == request.time
+            && after().invite.words is string && after().invite.words.size() >= 80 && after().invite.words.size() <= 160
+            && existsAfter(invitePath(after().invite.id))))
+          && (old == '' || old == inviteId(after()) || !existsAfter(invitePath(old)));
       }
       // Estar en una lista obliga a anotarla en users/{uid}, que admite hasta 10.
       function counted() {
         return listId in getAfter(/databases/$(database)/documents/users/$(me())).data.lists;
+      }
+    }
+
+    // Se puede abrir si se conoce el identificador, que sale de las tres palabras. No se pueden listar.
+    match /invites/{id} {
+      allow get: if request.auth != null && current(before());
+      allow create: if request.auth != null && validInvitation();
+      allow update: if request.auth != null && validInvitation() && after().listId == before().listId;
+      allow delete: if request.auth != null && me() in get(listPath(before().listId)).data.members;
+
+      function listPath(listId) { return /databases/$(database)/documents/lists/$(listId); }
+      function validInvitation() {
+        return onlyHas(after(), ['listId', 'key', 'createdAt'])
+          && id.matches('^[0-9a-f]{32}$')
+          && after().key is string && after().key.size() >= 80 && after().key.size() <= 200
+          && after().createdAt == request.time
+          && me() in getAfter(listPath(after().listId)).data.members
+          && getAfter(listPath(after().listId)).data.invite.id == id;
       }
     }
 
