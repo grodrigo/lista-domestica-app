@@ -1,34 +1,59 @@
 package ar.com.listadomestica.live
 
+import ar.com.listadomestica.nameKey
 import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
-// Sin 0/O ni 1/I/L, que se confunden al leer.
-private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-private const val LENGTH = 10
-private val inMessage = Regex("(?<![A-Za-z0-9])([A-Za-z0-9]{20})-([$ALPHABET]{$LENGTH})-([0-9a-f]{64})(?![A-Za-z0-9])")
+private const val HOURS = 24
+private const val ROUNDS = 300_000
+private const val ID_BYTES = 16
+private const val KEY_BYTES = 32
 
-fun newInviteCode(random: SecureRandom = SecureRandom()): String =
-    String(CharArray(LENGTH) { ALPHABET[random.nextInt(ALPHABET.length)] })
+private val dictionary by lazy { WORDS.toSet() }
+private val joined = Regex("(?<![\\p{L}-])\\p{L}+-\\p{L}+-\\p{L}+(?![\\p{L}-])")
+private val separators = Regex("[\\s,.*-]+")
 
 /**
- * Lo que se le manda a quien se invita. [listId] dice qué lista es (y permite identificarla si alguien
- * la denuncia); [code] se presenta al servidor para poder entrar;
- * [key] descifra la lista y no sale de los teléfonos.
+ * Tres palabras que permiten entrar a una lista, como «pesca-lapiz-pedro». Son unas 8 mil millones
+ * de combinaciones: no se pueden probar todas contra el servidor en el día que duran.
+ *
+ * De las palabras salen dos cosas, a propósito lentas de calcular: [id], el lugar del servidor donde
+ * está la invitación, y [wrapping], que descifra la clave de la lista guardada ahí. Las palabras no
+ * se suben. Tardan en calcularse, así que no hay que pedirlos desde la pantalla.
  */
-data class Invitation(val listId: String, val code: String, val key: ListKey) {
-    val token get() = "$listId-$code-${key.hex}"
+data class Invitation(val words: String) {
+    private val derived by lazy {
+        val spec = PBEKeySpec(words.toCharArray(), "lista-domestica/invitacion".toByteArray(), ROUNDS, (ID_BYTES + KEY_BYTES) * 8)
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            .joinToString("") { "%02x".format(it) }
+    }
+    val id: String get() = derived.take(ID_BYTES * 2)
+    val wrapping: ListKey get() = ListKey(derived.drop(ID_BYTES * 2))
 
     fun message(listName: String): String =
-        "Te invito a mi lista «$listName» en Lista Doméstica.\n" +
-            "Copiá este mensaje entero, abrí la app, tocá ⋮, «Unirme a una lista» y pegalo.\n\n" +
-            "$token\n\nVale por 48 horas. No lo reenvíes: quien lo tenga puede ver la lista."
+        "Te invito a mi lista «$listName» en Lista Doméstica.\n\n" +
+            "En la app, tocá ⋮ y «Unirme a una lista», y escribí estas tres palabras:\n\n" +
+            "*$words*\n\nSirven por $HOURS horas."
 
     override fun toString() = "Invitation(oculta)"
 
     companion object {
-        /** Encuentra la invitación dentro del mensaje. Null si no hay ninguna completa. */
-        fun parse(text: String): Invitation? = inMessage.find(text)?.let { match ->
-            Invitation(match.groupValues[1], match.groupValues[2], ListKey(match.groupValues[3]))
+        const val SECONDS = HOURS * 3600L
+
+        fun create(random: SecureRandom = SecureRandom()) =
+            Invitation(List(3) { WORDS[random.nextInt(WORDS.size)] }.joinToString("-"))
+
+        /**
+         * Acepta las tres palabras escritas de cualquier manera, o el mensaje entero pegado.
+         * Null si falta alguna o no está en el diccionario, por ejemplo por un error de tipeo.
+         */
+        fun parse(text: String): Invitation? {
+            val plain = nameKey(text)
+            val candidates = joined.findAll(plain).map { it.value.split("-") } +
+                sequenceOf(plain.split(separators).filter { it.isNotEmpty() })
+            return candidates.firstOrNull { words -> words.size == 3 && words.all { it in dictionary } }
+                ?.let { Invitation(it.joinToString("-")) }
         }
     }
 }

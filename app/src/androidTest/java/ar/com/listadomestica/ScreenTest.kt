@@ -3,9 +3,11 @@ package ar.com.listadomestica
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import ar.com.listadomestica.data.ShoppingDatabase
 import ar.com.listadomestica.live.Invitation
 import com.google.firebase.FirebaseApp
 import java.util.Base64
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,7 +67,7 @@ class ScreenTest {
         app.onNodeWithContentDescription("Más opciones").performClick()
         app.onNodeWithText("Compartir en vivo").performClick()
         app.onNodeWithText("Compartir").performClick()
-        app.waitUntilAtLeastOneExists(hasText("Enviar invitación"), 40_000)
+        app.waitUntilAtLeastOneExists(hasText("Enviar"), 40_000)
         val vm = ViewModelProvider(app.activity)[ShoppingViewModel::class.java]
         val message = vm.invite.value!!.let { it.invitation.message(it.listName) }
         app.onNodeWithText("Listo").performClick()
@@ -81,11 +83,13 @@ class ScreenTest {
             beto.waitUntil(list) { items -> items.any { it.name == "Azúcar" && !it.needed } }
 
             // Quien administra el servidor ve que hay artículos, pero no cuáles ni cómo están.
-            val stored = readAsAdmin("lists")
+            val key = runBlocking { ShoppingDatabase.get(app.activity).shoppingDao().allLists() }.firstNotNullOf { it.liveKey }
+            val words = Invitation.parse(message)!!.words
+            val stored = readAsAdmin("lists") + readAsAdmin("invites")
             val sealed = Regex("\"([A-Za-z0-9+/=]{80,})\"").findAll(stored).map { it.groupValues[1] }.toList()
-            assertEquals(1 + 8 * 3, sealed.size)
+            assertEquals("nombre, artículos, palabras y clave", 1 + 8 * 3 + 2, sealed.size)
             val readable = stored + sealed.joinToString { String(Base64.getDecoder().decode(it), Charsets.ISO_8859_1) }
-            for (secret in listOf("Huevos", "Jab", "Supermercado", "true", "false", Invitation.parse(message)!!.key.hex)) {
+            for (secret in listOf("Huevos", "Jab", "Supermercado", "true", "false", key, words)) {
                 assertFalse(secret, readable.contains(secret))
             }
 

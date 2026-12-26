@@ -491,13 +491,12 @@ private fun JoinDialog(onJoin: (String) -> Unit, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Unirme a una lista") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Copiá entero el mensaje de invitación y pegalo acá.")
-                OutlinedTextField(
-                    text, { text = it }, label = { Text("Invitación") },
-                    modifier = Modifier.fillMaxWidth(), maxLines = 6
-                )
-            }
+            OutlinedTextField(
+                text, { text = it }, label = { Text("Las tres palabras") },
+                placeholder = { Text("pesca-lapiz-pedro") },
+                supportingText = { Text("Están en el mensaje de invitación.") },
+                modifier = Modifier.fillMaxWidth(), maxLines = 6
+            )
         },
         confirmButton = {
             TextButton(onClick = { onJoin(text); onDismiss() }, enabled = Invitation.parse(text) != null) { Text("Unirme") }
@@ -512,12 +511,12 @@ private fun InviteDialog(invite: Invite, onSend: () -> Unit, onDismiss: () -> Un
         onDismissRequest = onDismiss,
         title = { Text("Invitar a «${invite.listName}»") },
         text = {
-            Text(
-                "La invitación está lista. Vale por 48 horas y lleva la clave para leer la lista: " +
-                    "mandásela solo a quien quieras que la vea y la cambie."
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(invite.invitation.words, style = MaterialTheme.typography.titleLarge)
+                Text("Con estas palabras se entra a la lista durante 24 horas. Podés dictarlas o enviarlas.")
+            }
         },
-        confirmButton = { TextButton(onClick = onSend) { Text("Enviar invitación") } },
+        confirmButton = { TextButton(onClick = onSend) { Text("Enviar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Listo") } }
     )
 }

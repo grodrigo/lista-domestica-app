@@ -7,7 +7,7 @@ import {
   Timestamp, updateDoc, writeBatch,
 } from 'firebase/firestore'
 
-const CODE = 'ABCDEFGH23'
+const CODE = 'a'.repeat(32), OTHER = 'b'.repeat(32)
 const x = (size = 80) => 'A'.repeat(size)
 const ref = (db, path) => doc(db, path)
 const items = (count, size = 80) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`i${i}`, x(size)]))
@@ -34,7 +34,14 @@ function leave(db, uid, id) {
   batch.update(ref(db, `users/${uid}`), { lists: arrayRemove(id) })
   return batch.commit()
 }
-const invite = (db, id, code = CODE) => updateDoc(ref(db, `lists/${id}`), { invite: { code, createdAt: serverTimestamp() } })
+const invitation = (listId) => ({ listId, key: x(148), createdAt: serverTimestamp() })
+function invite(db, id, code = CODE, old) {
+  const batch = writeBatch(db)
+  batch.update(ref(db, `lists/${id}`), { invite: { id: code, words: x(), createdAt: serverTimestamp() } })
+  batch.set(ref(db, `invites/${code}`), invitation(id))
+  if (old) batch.delete(ref(db, `invites/${old}`))
+  return batch.commit()
+}
 
 let env, ana, beto
 before(async () => {
@@ -75,16 +82,47 @@ test('con el código se entra y se puede leer y cambiar', async () => {
 })
 
 test('no sirve un código inventado, anterior o vencido', async () => {
-  await assertFails(join(beto, 'beto', 'L', 'INVENTADO2'))
+  await assertFails(join(beto, 'beto', 'L', OTHER))
   await assertFails(join(beto, 'beto', 'L', ''))
-  await assertSucceeds(invite(ana, 'L', 'NUEVANUEVA'))
+  await assertFails(invite(ana, 'L', OTHER)) // sin borrar la anterior
+  await assertSucceeds(invite(ana, 'L', OTHER, CODE))
   await assertFails(join(beto, 'beto', 'L', CODE))
   await admin((db) => updateDoc(ref(db, 'lists/L'),
-    { invite: { code: CODE, createdAt: Timestamp.fromMillis(Date.now() - 49 * 3600e3) } }))
+    { invite: { id: CODE, words: x(), createdAt: Timestamp.fromMillis(Date.now() - 25 * 3600e3) } }))
+  await admin((db) => setDoc(ref(db, `invites/${CODE}`),
+    { listId: 'L', key: x(148), createdAt: Timestamp.fromMillis(Date.now() - 25 * 3600e3) }))
   await assertFails(join(beto, 'beto', 'L', CODE))
+  await assertFails(getDoc(ref(beto, `invites/${CODE}`)))
   await assertSucceeds(create(ana, 'ana', 'SIN'))
   await assertFails(join(beto, 'beto', 'SIN', CODE))
   await assertFails(join(beto, 'beto', 'NOEXISTE', CODE))
+})
+
+test('las invitaciones se abren solo si se conocen, y no se pueden falsear', async () => {
+  await assertSucceeds(getDoc(ref(beto, `invites/${CODE}`)))
+  await assertFails(getDocs(collection(beto, 'invites')))
+  await assertFails(getDoc(ref(beto, `invites/${OTHER}`)))
+  await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(), `invites/${CODE}`)))
+  await assertFails(deleteDoc(ref(beto, `invites/${CODE}`)))
+  await assertFails(setDoc(ref(beto, `invites/${OTHER}`), invitation('L')))
+  await assertSucceeds(create(beto, 'beto', 'B'))
+  await assertFails(invite(beto, 'B', CODE)) // apropiarse de una ajena
+  await assertFails(setDoc(ref(ana, `invites/${OTHER}`), invitation('L'))) // una segunda, suelta
+  await assertFails(invite(ana, 'L', 'corto', CODE))
+  await assertSucceeds(invite(ana, 'L')) // renovar la misma
+  const batch = writeBatch(ana)
+  batch.update(ref(ana, 'lists/L'), { invite: deleteField() })
+  await assertFails(batch.commit()) // quitarla sin borrarla
+  const clean = writeBatch(ana)
+  clean.update(ref(ana, 'lists/L'), { invite: deleteField() })
+  clean.delete(ref(ana, `invites/${CODE}`))
+  await assertSucceeds(clean.commit())
+})
+
+test('la 0.7 sigue sincronizando, aunque no pueda invitar', async () => {
+  await admin((db) => updateDoc(ref(db, 'lists/L'), { invite: { code: 'ABCDEFGH23', createdAt: Timestamp.now() } }))
+  await assertSucceeds(updateDoc(ref(ana, 'lists/L'), { name: x(90) }))
+  await assertSucceeds(invite(ana, 'L', OTHER))
 })
 
 test('nadie puede meter ni sacar a otra persona, ni vaciar el grupo', async () => {
@@ -99,8 +137,10 @@ test('quien se va deja de ver la lista, y la última persona la borra', async ()
   await join(beto, 'beto', 'L', CODE)
   await assertSucceeds(leave(beto, 'beto', 'L'))
   await assertFails(getDoc(ref(beto, 'lists/L')))
+  await assertFails(deleteDoc(ref(ana, 'lists/L'))) // dejando la invitación
   const batch = writeBatch(ana)
   batch.delete(ref(ana, 'lists/L'))
+  batch.delete(ref(ana, `invites/${CODE}`))
   batch.update(ref(ana, 'users/ana'), { lists: arrayRemove('L') })
   await assertSucceeds(batch.commit())
 })
@@ -141,8 +181,7 @@ test('no se puede guardar otra cosa', async () => {
   await assertFails(updateDoc(L, { 'names.i0': { a: x() } }))
   await assertFails(updateDoc(L, { 'names.i7': x() })) // artículo a medias
   await assertFails(updateDoc(L, { needed: items(1, 16001) }))
-  await assertFails(invite(ana, 'L', 'corto'))
-  await assertFails(updateDoc(L, { invite: { code: CODE, createdAt: Timestamp.fromMillis(Date.now() + 9e8) } }))
+  await assertFails(updateDoc(L, { invite: { id: CODE, words: x(), createdAt: Timestamp.fromMillis(Date.now() + 9e8) } }))
   await assertFails(setDoc(ref(ana, 'lists/L/items/a'), { name: x() }))
   await assertFails(setDoc(ref(ana, 'fotos/a'), { name: x() }))
   await assertFails(setDoc(ref(ana, 'users/ana'), { lists: ['L'], otro: 1 }))

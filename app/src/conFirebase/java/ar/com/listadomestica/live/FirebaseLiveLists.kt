@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -42,6 +43,7 @@ class FirebaseLiveLists(
     private val background = Dispatchers.Default.limitedParallelism(1).asExecutor()
 
     private fun doc(list: LiveRef) = db.collection("lists").document(list.id)
+    private fun invite(id: String) = db.collection("invites").document(id)
     private fun user(uid: String) = db.collection("users").document(uid)
 
     private suspend fun signIn(): String =
@@ -61,46 +63,63 @@ class FirebaseLiveLists(
         ref
     }
 
-    /** Mientras la invitación anterior siga vigente se reutiliza su código, para no anular las ya enviadas. */
+    /** Mientras la invitación anterior siga vigente se repiten sus palabras, para no anular las ya enviadas. */
     override suspend fun invite(list: LiveRef): Invitation = online {
         signIn()
         val current = doc(list).get(Source.SERVER).await()
-        val expires = (current.getTimestamp("invite.createdAt")?.seconds ?: 0) + INVITE_SECONDS
-        val code = current.getString("invite.code")?.takeIf { expires > Timestamp.now().seconds } ?: newInviteCode()
-        doc(list).update("invite", mapOf("code" to code, "createdAt" to FieldValue.serverTimestamp())).await()
-        Invitation(list.id, code, list.key)
+        val previous = current.getString("invite.id")
+        val words = decode(current.get("invite.words"))?.let { list.key.open("${list.id}/invite", it) }
+        val invitation = if (words != null && !current.inviteExpired()) Invitation(words) else Invitation.create()
+        val id = withContext(Dispatchers.Default) { invitation.id }
+        val batch = db.batch()
+            .update(doc(list), "invite", mapOf(
+                "id" to id,
+                "words" to encode(list.key.seal("${list.id}/invite", invitation.words)),
+                "createdAt" to FieldValue.serverTimestamp()
+            ))
+            .set(invite(id), mapOf(
+                "listId" to list.id,
+                "key" to encode(invitation.wrapping.seal("$id/key", list.key.hex)),
+                "createdAt" to FieldValue.serverTimestamp()
+            ))
+        if (previous != null && previous != id) batch.delete(invite(previous))
+        batch.commit().await()
+        invitation
     }
 
     override suspend fun join(invitation: Invitation): LiveList = online {
         val uid = signIn()
-        val ref = LiveRef(invitation.listId, invitation.key)
-        try {
-            db.batch().update(doc(ref), FieldPath.of("members", uid), invitation.code)
+        val id = withContext(Dispatchers.Default) { invitation.id }
+        val ref = try {
+            val invite = invite(id).get(Source.SERVER).await()
+            val key = decode(invite.get("key"))?.let { invitation.wrapping.open("$id/key", it) }
+            val listId = invite.getString("listId")
+            if (key == null || !ListKey.isValid(key) || listId == null) throw LiveException(LiveProblem.BAD_CODE)
+            val ref = LiveRef(listId, ListKey(key))
+            db.batch().update(doc(ref), FieldPath.of("members", uid), id)
                 .set(user(uid), takeSlot(ref), SetOptions.merge()).commit().await()
+            ref
         } catch (e: FirebaseFirestoreException) {
-            // Las reglas rechazan igual un código equivocado o vencido y una lista completa o borrada.
+            // Las reglas rechazan igual palabras equivocadas o vencidas y una lista completa o borrada.
             throw if (e.code == Code.PERMISSION_DENIED || e.code == Code.NOT_FOUND) LiveException(LiveProblem.BAD_CODE, e) else e
         }
         val joined = doc(ref).get(Source.SERVER).await()
-        val name = ref.openName(joined)
-        if (name == null) {
-            // La clave no abre esta lista: el mensaje llegó alterado o mezclado.
-            exit(ref, uid, joined)
-            throw LiveException(LiveProblem.BAD_CODE)
-        }
+        val name = ref.openName(joined) ?: throw LiveException(LiveProblem.BAD_CODE)
         LiveList(ref, name, ref.openItems(joined))
     }
 
     override suspend fun leave(list: LiveRef) = online {
         val uid = signIn()
-        exit(list, uid, doc(list).get(Source.SERVER).await())
-    }
-
-    private suspend fun exit(list: LiveRef, uid: String, current: DocumentSnapshot) {
+        val current = doc(list).get(Source.SERVER).await()
         val batch = db.batch()
-        if (current.map("members").keys == setOf(uid)) batch.delete(doc(list))
-        else batch.update(doc(list), FieldPath.of("members", uid), FieldValue.delete())
+        if (current.map("members").keys == setOf(uid)) {
+            batch.delete(doc(list))
+            current.getString("invite.id")?.let { batch.delete(invite(it)) }
+        } else {
+            batch.update(doc(list), FieldPath.of("members", uid), FieldValue.delete())
+        }
         batch.update(user(uid), "lists", FieldValue.arrayRemove(list.id)).commit().await()
+        Unit
     }
 
     override fun observe(list: LiveRef): Flow<LiveUpdate> = flow {
@@ -114,6 +133,7 @@ class FirebaseLiveLists(
                         val items = list.openItems(doc)
                         val complete = !doc.metadata.isFromCache && items.size == doc.map("names").size
                         trySend(LiveUpdate(list.openName(doc), items, confirmed = complete))
+                        if (complete && !doc.metadata.hasPendingWrites()) removeExpiredInvite(doc)
                     }
                     doc != null && !doc.metadata.isFromCache -> close(LiveException(LiveProblem.NO_ACCESS))
                 }
@@ -138,6 +158,15 @@ class FirebaseLiveLists(
         if (changes.isEmpty()) return
         doc(list).update(changes[0] as FieldPath, changes[1], *changes.drop(2).toTypedArray())
     }
+
+    /** Una invitación vencida ya no sirve, pero mientras exista guarda la clave protegida por tres palabras. */
+    private fun removeExpiredInvite(list: DocumentSnapshot) {
+        val id = list.getString("invite.id") ?: return
+        if (list.inviteExpired()) db.batch().update(list.reference, "invite", FieldValue.delete()).delete(invite(id)).commit()
+    }
+
+    private fun DocumentSnapshot.inviteExpired() =
+        (getTimestamp("invite.createdAt")?.seconds ?: 0) + Invitation.SECONDS <= Timestamp.now().seconds
 
     private fun takeSlot(list: LiveRef) = mapOf("lists" to FieldValue.arrayUnion(list.id))
 
@@ -179,7 +208,6 @@ class FirebaseLiveLists(
     )
 
     private companion object {
-        const val INVITE_SECONDS = 48 * 3600L
         /** Campo de un artículo → mapa del documento donde se guarda. */
         val FIELDS = mapOf("name" to "names", "note" to "notes", "needed" to "needed")
     }

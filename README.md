@@ -12,8 +12,8 @@ compra y para saber qué hay en casa.
   cosas y la próxima vez las muestra así. "Olvidar el orden" lo borra.
 - **Se comparte por WhatsApp** u otra app. Quien recibe el mensaje puede pegarlo en la suya.
 - **Respaldo** en un archivo, para cambiar de teléfono.
-- **Listas en vivo, opcionales:** varias personas usan la misma lista a la vez, con una invitación
-  por mensaje y sin crear cuentas.
+- **Listas en vivo, opcionales:** varias personas usan la misma lista a la vez, con tres
+  palabras como invitación y sin crear cuentas.
 
 ## Instalar
 Bajá `ListaDomestica.apk` de la página de versiones (*Releases*) y abrilo en el teléfono. Necesita
@@ -22,7 +22,12 @@ Android 8 o posterior.
 ## Privacidad
 Las listas quedan en el teléfono y, si lo tenés activado, en la copia de seguridad de Android de tu
 cuenta. La app solo guarda en Internet las listas que decidas compartir en vivo, y cifradas
-(AES-256-GCM): la clave va en la invitación y nunca llega al servidor.
+(AES-256-GCM), con una clave que se crea en el teléfono.
+
+Se entra con tres palabras, que sirven por 24 horas y no se suben. Mientras hay una invitación
+vigente, el servidor guarda la clave de la lista cifrada con esas palabras; después se borra. Quien
+lo administra podría intentar adivinarlas en ese lapso, con mucho cálculo. Alcanza para una lista de
+compras; no la uses para secretos.
 
 De una lista en vivo, quien administra el servidor:
 - **no ve** nombres de listas ni de artículos, notas, ni qué falta;
@@ -37,7 +42,7 @@ especialista.
 Es un servicio gratuito, sin garantía de disponibilidad y solo para listas como estas. Admite 200
 artículos y 10 personas por lista, y 10 listas por teléfono. Si se agota o se corta, todo lo demás
 sigue funcionando. Lo que se comparte es responsabilidad de quienes participan; se puede denunciar
-un mal uso en *Issues*, sin pegar la invitación completa: alcanza con sus primeros 20 caracteres.
+un mal uso en *Issues*. No publiques las palabras de una invitación mientras estén vigentes.
 
 ## Compilar
 Abrí la carpeta con Android Studio, o corré `./gradlew assembleDebug` con Java 17 y el SDK de Android.
