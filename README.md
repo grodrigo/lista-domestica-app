@@ -6,6 +6,8 @@ sin cuentas.
 <p>
   <img src="docs/lista.png" width="260" alt="Pantalla principal: arriba lo que falta comprar, abajo lo que ya hay en casa">
   &nbsp;
+  <img src="docs/widget.png" width="260" alt="Widget en la pantalla de inicio, con lo que falta comprar">
+  &nbsp;
   <img src="docs/invitacion.png" width="260" alt="Invitación a una lista compartida, con tres palabras">
 </p>
 
@@ -18,6 +20,7 @@ de lado.
   próxima vez las muestra así.
 - **Se comparte.** Como mensaje de WhatsApp, o en vivo: varias personas con la misma lista, y lo que
   tilda una lo ven las demás.
+- **Está en la pantalla de inicio.** Un widget muestra lo que falta y se tilda ahí mismo.
 - **Funciona sin señal.** Todo está en el teléfono.
 - **Varias listas,** con notas o cantidades. También sirve para la ferretería o la valija.
 - **Respaldo** en un archivo, para cambiar de teléfono.
@@ -30,6 +33,9 @@ de lado.
 
 En el menú **⋮** está el resto: listas nuevas, pegar una lista que te mandaron, compartir y respaldos.
 
+**Para tener el widget:** ⋮ → «Poner en la pantalla de inicio». Muestra la última lista que abriste. Si es
+compartida, los cambios de los demás llegan al tildar algo, al abrir la app o, si no, cada una hora.
+
 **Para compartir en vivo:** ⋮ → «Compartir en vivo», y pasale las tres palabras a quien quieras. La otra
 persona toca ⋮ → «Unirme a una lista» y las escribe. Sirven por 24 horas.
 
@@ -40,7 +46,8 @@ persona toca ⋮ → «Unirme a una lista» y las escribe. Sirven por 24 horas.
 Necesita Android 8 o posterior. Las versiones nuevas se instalan encima, sin perder las listas.
 
 ## Privacidad
-- **Las listas quedan en tu teléfono.** No hay cuentas, publicidad ni estadísticas de uso.
+- **Las listas quedan en tu teléfono.** No hay cuentas, publicidad ni estadísticas de uso. La app anota
+  cuándo comprás cada cosa, para poder sugerirte más adelante lo que falta; eso no se sube ni se comparte.
 - **Solo se suben las que compartas en vivo,** cifradas en el teléfono. Quien administra el servidor no
   puede leer qué hay en ellas. Sí ve cuántos artículos tienen, cuándo cambian y desde qué dirección de
   Internet.
@@ -121,7 +128,8 @@ Para compilar en tu computadora con listas en vivo, copiá el `google-services.j
   actualización desde la versión publicada.
 - Las imágenes de arriba se renuevan con la acción «Capturas del README».
 
-Las propuestas son bienvenidas. Si es un cambio grande, abrí antes un *issue* para conversarlo. La idea es
+Las ideas pendientes y las descartadas están en la [hoja de ruta](HOJA-DE-RUTA.md). Las propuestas son
+bienvenidas. Si es un cambio grande, abrí antes un *issue* para conversarlo. La idea es
 que la app siga siendo simple.
 
 ## Licencia
