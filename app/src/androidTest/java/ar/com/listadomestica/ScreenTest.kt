@@ -115,7 +115,7 @@ class ScreenTest {
             val sealed = Regex("\"([A-Za-z0-9+/=]{80,})\"").findAll(stored).map { it.groupValues[1] }.toList()
             assertEquals("nombre, artículos, palabras y clave", 1 + 8 * 3 + 2, sealed.size)
             val readable = stored + sealed.joinToString { String(Base64.getDecoder().decode(it), Charsets.ISO_8859_1) }
-            for (secret in listOf("Huevos", "Jab", "Supermercado", "true", "false", key, words)) {
+            for (secret in listOf("Huevos", "tocador", "Supermercado", "true", "false", key, words)) {
                 assertFalse(secret, readable.contains(secret))
             }
 

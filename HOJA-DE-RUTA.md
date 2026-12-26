@@ -13,7 +13,7 @@ aprender a usarla, no entra.
 - **0.4** — Aprende el orden del súper.
 
 ## Ahora: usarla
-Unas semanas de compras reales con la 0.9. Mirar si el widget resulta cómodo y juntar historia de compras
+Unas semanas de compras reales con la 0.9, y las [pruebas](PRUEBAS.md) que se hacen a mano. Mirar si el widget resulta cómodo y juntar historia de compras
 para el paso siguiente.
 
 ## Después: «puede que falte»
@@ -26,11 +26,17 @@ Que la lista se arme sola: «Hace cinco semanas que no comprás café, ¿falta?�
 - Sirve igual para filtros, garrafa o alimento de mascotas.
 
 ## Más adelante: Play Store
-- Actualizar la app a la versión de Android que Google exija en ese momento.
-- Publicar una política de privacidad y completar la declaración de datos.
+No hacen falta más funciones para publicarla. Falta esto:
+
+- Pasar las [pruebas](PRUEBAS.md) en teléfonos de verdad.
+- Apuntar a la versión de Android que Google exija en ese momento (API 36 desde el 31 de agosto de 2026).
+- Generar un AAB, que es el formato que pide la tienda, además del APK.
+- Decidir la firma: usar la actual en Play permite actualizar sin desinstalar.
+- Política de privacidad en una página y accesible desde la app, y la declaración de datos.
+- Exigir App Check, cuando las solicitudes lleguen verificadas. La app ya lo incluye.
+- Que lo primero que se ve al instalar se entienda solo, sin tener que borrar los artículos de ejemplo.
+- Ficha de la tienda, y que la invitación lleve ahí en lugar de a GitHub.
 - Prueba cerrada con familias. Las cuentas personales nuevas necesitan 12 personas durante 14 días.
-- Que la invitación lleve a la tienda en lugar de a GitHub.
-- Exigir App Check, cuando las solicitudes lleguen verificadas.
 
 ## Solo si hace falta
 | Idea | Cuándo |
