@@ -132,7 +132,7 @@ class FirebaseLiveLists(
                     doc != null && doc.exists() -> {
                         val items = list.openItems(doc)
                         val complete = !doc.metadata.isFromCache && items.size == doc.map("names").size
-                        trySend(LiveUpdate(list.openName(doc), items, confirmed = complete, people = doc.map("members").size))
+                        trySend(LiveUpdate(list.openName(doc), items, complete, people = doc.map("members").size))
                         if (complete && !doc.metadata.hasPendingWrites()) removeExpiredInvite(doc)
                     }
                     doc != null && !doc.metadata.isFromCache -> close(LiveException(LiveProblem.NO_ACCESS))

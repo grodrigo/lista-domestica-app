@@ -88,16 +88,15 @@ class ScreenTest {
         val vm = ViewModelProvider(app.activity)[ShoppingViewModel::class.java]
         val message = vm.invite.value!!.let { it.invitation.message(it.listName) }
         app.onNodeWithText("Listo").performClick()
-        waitFor("Compartida, sin nadie más")
+        waitFor("Solo vos por ahora")
 
-        // Usar la invitación propia no duplica la lista ni suma a nadie.
         app.onNodeWithContentDescription("Más opciones").performClick()
         app.onNodeWithText("Versión", substring = true).assertExists()
         app.onNodeWithText("Unirme a una lista").performClick()
-        app.onNode(hasSetTextAction() and !hasText("Buscar o agregar…")).performTextInput(message)
-        app.onNodeWithText("Unirme").performClick()
+        app.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(message)
+        app.onNode(hasText("Unirme") and hasClickAction()).performClick()
         app.waitUntilAtLeastOneExists(hasText("Ya estás en esta lista"), 40_000)
-        waitFor("Compartida, sin nadie más")
+        waitFor("Solo vos por ahora")
 
         OtherPhone("beto").use { beto ->
             val list = beto.join(message)
@@ -123,7 +122,7 @@ class ScreenTest {
             app.onNodeWithContentDescription("Más opciones").performClick()
             app.onNodeWithText("Dejar de compartir").performClick()
             app.onNodeWithText("Aceptar").performClick()
-            app.waitUntilDoesNotExist(hasText("Compartida", substring = true), 40_000)
+            app.waitUntilAtLeastOneExists(hasText("Sin compartir"), 40_000)
             waitFor("Falta comprar · 6") // la copia queda
             assertEquals(8, beto.items(list).size)
         }

@@ -158,9 +158,13 @@ private fun ShoppingScreen(
                     Column {
                         Text(current?.name ?: "Lista Doméstica", fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isLive) {
-                            Text(sharedLabel(people[current?.remoteId]), style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary)
+                        if (vm.canShareLive && current != null) {
+                            Text(
+                                sharingText(isLive, people[current?.remoteId] ?: 0),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isLive) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 },
@@ -215,12 +219,7 @@ private fun ShoppingScreen(
                                 openBackup.launch(arrayOf("*/*"))
                             })
                             HorizontalDivider()
-                            Text(
-                                "Versión ${remember { appVersion(context) }}",
-                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            DropdownMenuItem(text = { Text("Versión ${appVersion(context)}") }, onClick = {}, enabled = false)
                         }
                     }
                 }
@@ -328,12 +327,6 @@ private fun ShoppingScreen(
     restoreRequest?.let { backup ->
         RestoreDialog(backup, vm.canShareLive, onRestore = { replace -> vm.restore(backup, replace) }, onDismiss = vm::cancelRestore)
     }
-}
-
-private fun sharedLabel(people: Int?) = when (people) {
-    null -> "Compartida" // sin conexión todavía no se sabe entre cuántos
-    1 -> "Compartida, sin nadie más"
-    else -> "Compartida entre $people"
 }
 
 private fun appVersion(context: Context) =
