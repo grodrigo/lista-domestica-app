@@ -29,6 +29,7 @@ class FakeLive : LiveLists {
     override fun edit(list: LiveRef, edits: Map<String, LiveEdit?>) {
         sent += edits.values.joinToString { it?.run { "$name/$note/$needed" } ?: "baja" }
     }
+    override suspend fun flush() = Unit
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -89,6 +90,18 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
         sync.mirror("R", LiveUpdate("Súper", soloPan, confirmed = true))
         assertEquals(listOf("Pan"), items().map { it.name })
         assertTrue("lo que llega no se reenvía", live.sent.isEmpty())
+    }
+
+    @Test fun loQueCompraOtroTambienSeAnota() = runBlocking {
+        sync.share(listId)
+        val pan = item("Pan")
+        suspend fun llega(needed: Boolean) =
+            sync.mirror("R", LiveUpdate("Súper", mapOf(pan.remoteId!! to LiveItem("Pan", "", needed)), confirmed = false))
+        llega(false)
+        llega(false)
+        assertEquals(1, db.shoppingDao().purchasesOf(pan.id).size)
+        llega(true)
+        assertEquals("era un error", 0, db.shoppingDao().purchasesOf(pan.id).size)
     }
 
     @Test fun enVivoEntranHasta200Articulos() = runBlocking {

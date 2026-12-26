@@ -18,7 +18,7 @@ android {
         targetSdk = 35
         // En GitHub Actions el número sube solo, así cada APK actualiza al anterior.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.8.1"
+        versionName = "0.9"
         // Solo las pruebas (-PfirebaseSimulado) hablan sin cifrar, con un Firebase local.
         manifestPlaceholders["cleartext"] = project.hasProperty("firebaseSimulado").toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -50,6 +50,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-remoteviews:1.1.0") // la lista del widget
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")

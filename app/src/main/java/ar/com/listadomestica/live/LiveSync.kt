@@ -11,10 +11,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Une la base del teléfono con las listas en vivo. La pantalla siempre lee la base local; acá se
@@ -76,6 +79,24 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
             }
     }
 
+    /**
+     * Envía lo pendiente y trae una vez cada lista. Devuelve false si quedó algo sin enviar.
+     * Si alguna ya no se comparte, no hace nada: se avisa al abrir la app.
+     */
+    suspend fun refresh(): Boolean {
+        val sent = withTimeoutOrNull(20_000) { live.flush() } != null
+        dao.allLists().mapNotNull { it.liveRef }.forEach { ref ->
+            try {
+                withTimeoutOrNull(10_000) {
+                    live.observe(ref).onEach { writes.withLock { mirror(ref.id, it) } }.firstOrNull { it.confirmed }
+                }
+            } catch (_: LiveException) {
+                // Se vuelve a intentar la próxima vez.
+            }
+        }
+        return sent
+    }
+
     private suspend fun follow(ref: LiveRef, onLost: (String) -> Unit) {
         while (true) {
             try {
@@ -108,6 +129,7 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
             val existing = local[id]
             if (existing == null) dao.insertItem(item.toEntity(list.id, id))
             else if (existing.toLive() != item) {
+                if (existing.needed != item.needed) dao.track(existing.id, item.needed)
                 dao.updateItem(existing.copy(name = item.name, note = item.note, needed = item.needed))
             }
         }

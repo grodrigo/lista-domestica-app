@@ -59,7 +59,24 @@ class ScreenTest {
         waitFor("Falta comprar · 8")
         assertTrue(top("Jabón tocador") < top("Azúcar"))
 
+        usarElWidget()
         compartirEnVivo()
+    }
+
+    /** Tildar en la pantalla de inicio vale igual que en la app, y al revés. */
+    private fun usarElWidget() {
+        HomeScreen(app.activity).use { home ->
+            app.waitUntil(20_000) { home.title() == "Supermercado · 8" && "Azúcar" in home.names() }
+            val before = home.names()
+            home.tap("Azúcar")
+            waitFor("Falta comprar · 7")
+            app.waitUntil(10_000) { home.title() == "Supermercado · 7" }
+            assertEquals("lo tildado queda un rato en su lugar", before, home.names())
+            app.waitUntil(20_000) { "Azúcar" !in home.names() }
+            app.onNodeWithText("Azúcar").performClick()
+            app.waitUntil(10_000) { "Azúcar" in home.names() }
+            waitFor("Falta comprar · 8")
+        }
     }
 
     /** Otra persona se une con el código que muestra la pantalla, y los cambios van y vienen. */
