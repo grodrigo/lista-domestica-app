@@ -1,6 +1,6 @@
 package ar.com.listadomestica.live
 
-import ar.com.listadomestica.nameKey
+import ar.com.listadomestica.withoutAccents
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -15,7 +15,7 @@ private val joined = Regex("(?<![\\p{L}-])\\p{L}+-\\p{L}+-\\p{L}+(?![\\p{L}-])")
 private val separators = Regex("[\\s,.*-]+")
 
 /**
- * Tres palabras que permiten entrar a una lista, como «pesca-lapiz-pedro». Son unas 8 mil millones
+ * Tres palabras que permiten entrar a una lista, como «pesca-lapiz-tortuga». Son más de mil millones
  * de combinaciones: no se pueden probar todas contra el servidor en el día que duran.
  *
  * De las palabras salen dos cosas, a propósito lentas de calcular: [id], el lugar del servidor donde
@@ -49,7 +49,7 @@ data class Invitation(val words: String) {
          * Null si falta alguna o no está en el diccionario, por ejemplo por un error de tipeo.
          */
         fun parse(text: String): Invitation? {
-            val plain = nameKey(text)
+            val plain = withoutAccents(text)
             val candidates = joined.findAll(plain).map { it.value.split("-") } +
                 sequenceOf(plain.split(separators).filter { it.isNotEmpty() })
             return candidates.firstOrNull { words -> words.size == 3 && words.all { it in dictionary } }

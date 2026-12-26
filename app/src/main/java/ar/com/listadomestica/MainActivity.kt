@@ -493,7 +493,7 @@ private fun JoinDialog(onJoin: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             OutlinedTextField(
                 text, { text = it }, label = { Text("Las tres palabras") },
-                placeholder = { Text("pesca-lapiz-pedro") },
+                placeholder = { Text("pesca-lapiz-tortuga") },
                 supportingText = { Text("Están en el mensaje de invitación.") },
                 modifier = Modifier.fillMaxWidth(), maxLines = 6
             )

@@ -133,12 +133,14 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
     @Test fun laInvitacionSePuedeEscribirDeVariasManeras() {
         repeat(500) {
             val invitation = Invitation.create()
-            assertEquals(invitation, Invitation.parse(invitation.message("Mi-lista-verde del súper")))
+            assertEquals(invitation, Invitation.parse(invitation.message("Mi-lista-verde del súper".repeat(5))))
             assertEquals(invitation, Invitation.parse(" ${invitation.words.uppercase()}\n"))
             assertEquals(invitation, Invitation.parse(invitation.words.replace("-", " ")))
             assertEquals(invitation, Invitation.parse(invitation.words.replace("-", ", ")))
         }
         assertEquals("abeja-lapiz-abaco", Invitation.parse("Abeja lápiz ÁBACO")!!.words)
+        assertEquals("elige la que sirve, no la del nombre", "abeja-lapiz-abaco",
+            Invitation.parse(Invitation("abeja-lapiz-abaco").message("casa-de-pepe"))!!.words)
         for (wrong in listOf("", "abeja lapiz", "abeja lapiz abaco abeja", "abeja lapis abaco", "1234")) {
             assertNull(wrong, Invitation.parse(wrong))
         }
@@ -157,7 +159,7 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
 
     @Test fun elDiccionarioNoTieneSorpresas() {
         assertEquals(WORDS.size, WORDS.toSet().size)
-        assertTrue(WORDS.size > 1900)
-        assertTrue(WORDS.all { it.matches(Regex("[a-z]{3,}")) && it == nameKey(it) })
+        assertTrue(WORDS.size > 1000)
+        assertTrue(WORDS.all { it.matches(Regex("[a-z]{4,}")) && it == nameKey(it) })
     }
 }

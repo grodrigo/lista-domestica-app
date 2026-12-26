@@ -11,10 +11,11 @@ private val bullet = Regex("^(?:[•*☐☑✓✔–-]|\\[[ xX]?]|\\d+[.)](?=\\s
 fun cleanName(text: String): String = text.trim().replace(spaces, " ").take(120).trimEnd()
 
 /** Clave de comparación: "  AZUCAR " y "Azúcar" son el mismo artículo. */
-fun nameKey(text: String): String =
-    Normalizer.normalize(cleanName(text), Normalizer.Form.NFD)
-        .replace(marks, "")
-        .lowercase(Locale.ROOT)
+fun nameKey(text: String): String = withoutAccents(cleanName(text))
+
+/** En minúsculas y sin acentos. */
+fun withoutAccents(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").lowercase(Locale.ROOT)
 
 /** Texto para WhatsApp. Cada artículo es un par nombre/nota. */
 fun shareText(listName: String, items: List<Pair<String, String>>): String = buildString {

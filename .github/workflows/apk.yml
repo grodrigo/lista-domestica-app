@@ -125,7 +125,7 @@ jobs:
           tr -d '[:space:]' <<< "$PUBLICACION" | base64 -d | tar -xz -C "$DIR"
           export FIRMA_ARCHIVO="$DIR/firma.p12" FIRMA_CLAVE="$(cat "$DIR/clave.txt")"
           echo "::add-mask::$FIRMA_CLAVE"
-          cp "$DIR/google-services.json" app/
+          if [ -f "$DIR/google-services.json" ]; then cp "$DIR/google-services.json" app/; fi
           chmod +x gradlew && ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ListaDomestica.apk
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ListaDomestica.apk
