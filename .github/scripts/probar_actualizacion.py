@@ -2,7 +2,7 @@
 import pathlib, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
-APP = "ar.com.listadomestica"
+APP = re.search(r'applicationId = "(.+?)"', pathlib.Path("app/build.gradle.kts").read_text()).group(1)
 OUT = pathlib.Path("pantallas")
 OUT.mkdir(exist_ok=True)
 
@@ -51,7 +51,7 @@ def shot(name):
 
 
 def start():
-    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/ar.com.listadomestica.MainActivity")
 
 
 old, new = sys.argv[1:]

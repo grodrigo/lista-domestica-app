@@ -27,7 +27,7 @@ jobs:
       - name: Armar la app de prueba, con un proyecto Firebase inventado
         run: |
           chmod +x gradlew
-          cp firebase/google-services.prueba.json app/google-services.json
+          bash .github/scripts/firebase_de_prueba.sh
           ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest -PfirebaseSimulado
           rm app/google-services.json
       - name: Prender un Firebase simulado
