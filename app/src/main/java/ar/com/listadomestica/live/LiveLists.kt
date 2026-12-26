@@ -2,10 +2,13 @@ package ar.com.listadomestica.live
 
 import kotlinx.coroutines.flow.Flow
 
-data class LiveItem(val name: String, val note: String, val needed: Boolean)
+/** [skipped]: dejó de faltar sin comprarse. Solo vale si [needed] es false. */
+data class LiveItem(val name: String, val note: String, val needed: Boolean, val skipped: Boolean = false)
 
-/** Cambio de un artículo: solo lo que no es null. */
-data class LiveEdit(val name: String? = null, val note: String? = null, val needed: Boolean? = null)
+/** Cambio de un artículo: solo lo que no es null. [skipped] acompaña a [needed]. */
+data class LiveEdit(
+    val name: String? = null, val note: String? = null, val needed: Boolean? = null, val skipped: Boolean = false
+)
 
 /** Los hace cumplir el servidor (firebase/firestore.rules); acá están para avisar antes. */
 object LiveLimits {

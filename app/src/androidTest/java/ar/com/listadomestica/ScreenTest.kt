@@ -27,7 +27,22 @@ class ScreenTest {
 
         app.onNodeWithText("Huevos").performClick()
         waitFor("Ya tenemos · 1")
+        waitFor("Huevos: comprado")
+        waitFor("hoy")
         app.onNodeWithText("Deshacer").performClick()
+        waitFor("Falta comprar · 7")
+
+        // Deslizar lo saca de la lista, pero no es una compra.
+        app.onNodeWithText("Café").performTouchInput { swipeLeft() }
+        waitFor("Ya tenemos · 1")
+        waitFor("Café: esta vez no")
+        app.onNodeWithText("hoy").assertDoesNotExist()
+        app.onNodeWithText("Deshacer").performClick()
+        waitFor("Falta comprar · 7")
+        app.onNodeWithContentDescription("Editar Café").performClick()
+        app.onNodeWithText("Esta vez no").performClick()
+        waitFor("Ya tenemos · 1")
+        app.onNodeWithText("Café").performClick()
         waitFor("Falta comprar · 7")
 
         app.onNodeWithContentDescription("Más opciones").performClick()
@@ -105,8 +120,12 @@ class ScreenTest {
 
             beto.toggle(list, "Huevos", needed = false)
             waitFor("Falta comprar · 7")
-            app.onNodeWithText("Azúcar").performClick()
+            app.onNodeWithText("Azúcar").performTouchInput { swipeRight() }
             beto.waitUntil(list) { items -> items.any { it.name == "Azúcar" && !it.needed } }
+            assertEquals("para el otro tampoco es una compra", 0, beto.purchases(list, "Azúcar"))
+            app.onNodeWithText("Yerba").performClick()
+            beto.waitUntil(list) { items -> items.any { it.name == "Yerba" && !it.needed } }
+            assertEquals(1, beto.purchases(list, "Yerba"))
 
             // Quien administra el servidor ve que hay artículos, pero no cuáles ni cómo están.
             val key = runBlocking { ShoppingDatabase.get(app.activity).shoppingDao().allLists() }.firstNotNullOf { it.liveKey }
@@ -123,7 +142,7 @@ class ScreenTest {
             app.onNodeWithText("Dejar de compartir").performClick()
             app.onNodeWithText("Aceptar").performClick()
             app.waitUntilAtLeastOneExists(hasText("Sin compartir"), 40_000)
-            waitFor("Falta comprar · 6") // la copia queda
+            waitFor("Falta comprar · 5") // la copia queda
             assertEquals(8, beto.items(list).size)
         }
     }

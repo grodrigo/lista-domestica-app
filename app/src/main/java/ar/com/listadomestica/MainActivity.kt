@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -103,6 +107,7 @@ private fun ShoppingScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf<ListAction?>(null) }
     var editing by remember { mutableStateOf<ShoppingItemEntity?>(null) }
+    val lastPurchases by vm.lastPurchases.collectAsStateWithLifecycle()
     val restoreRequest by vm.restoreRequest.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val saveBackup = rememberLauncherForActivityResult(
@@ -288,13 +293,17 @@ private fun ShoppingScreen(
                     }
                 }
                 items(visibleMissing, key = { it.id }) { item ->
-                    ItemRow(item, onToggle = { vm.setNeeded(item, false) }, onEdit = { editing = item })
+                    SkippableRow(item.name, onSkip = { vm.setNeeded(item, false, skip = true) }) {
+                        ItemRow(item, item.note, onToggle = { vm.setNeeded(item, false) }, onEdit = { editing = item })
+                    }
                 }
                 if (visibleOwned.isNotEmpty()) {
                     item(key = "owned") { SectionTitle("Ya tenemos", visibleOwned.size) }
                     items(visibleOwned, key = { it.id }) { item ->
                         ItemRow(
                             item,
+                            listOfNotNull(item.note.ifEmpty { null }, lastPurchases[item.id]?.let { timeAgo(it) })
+                                .joinToString(" · "),
                             onToggle = { vm.setNeeded(item, true); query = "" },
                             onEdit = { editing = item }
                         )
@@ -307,9 +316,11 @@ private fun ShoppingScreen(
     editing?.let { item ->
         EditItemDialog(
             item = item,
+            lastPurchase = lastPurchases[item.id],
             isTaken = { name -> allItems.any { it.id != item.id && nameKey(it.name) == nameKey(name) } },
             onDismiss = { editing = null },
             onSave = { name, note -> vm.editItem(item, name, note); editing = null },
+            onSkip = { vm.setNeeded(item, false, skip = true); editing = null },
             onDelete = { vm.deleteItem(item); editing = null }
         )
     }
@@ -350,8 +361,42 @@ private fun SectionTitle(title: String, count: Int) {
     )
 }
 
+/** Deslizar para cualquier lado saca el artículo de lo que falta, sin darlo por comprado. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ItemRow(item: ShoppingItemEntity, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun SkippableRow(name: String, onSkip: () -> Unit, content: @Composable () -> Unit) {
+    val currentOnSkip by rememberUpdatedState(onSkip)
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled) currentOnSkip()
+            false // la fila se va sola cuando cambia la lista
+        },
+        positionalThreshold = { width -> width * 0.4f }
+    )
+    SwipeToDismissBox(
+        state,
+        backgroundContent = {
+            if (state.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment =
+                        if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart
+                        else Alignment.CenterEnd
+                ) { Text("Esta vez no", color = MaterialTheme.colorScheme.onSecondaryContainer) }
+            }
+        },
+        // Para quien usa la app con un lector de pantalla y no puede deslizar la fila.
+        modifier = Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction("$name: esta vez no") { currentOnSkip(); true })
+        }
+    ) {
+        Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() }
+    }
+}
+
+@Composable
+private fun ItemRow(item: ShoppingItemEntity, detail: String, onToggle: () -> Unit, onEdit: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 8.dp, vertical = 2.dp),
@@ -364,7 +409,7 @@ private fun ItemRow(item: ShoppingItemEntity, onToggle: () -> Unit, onEdit: () -
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (item.needed) MaterialTheme.colorScheme.onSurface else muted
             )
-            if (item.note.isNotEmpty()) Text(item.note, style = MaterialTheme.typography.bodySmall, color = muted)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = muted)
         }
         IconButton(onClick = onEdit) {
             Icon(Icons.Default.Edit, contentDescription = "Editar ${item.name}", tint = muted)
@@ -375,9 +420,11 @@ private fun ItemRow(item: ShoppingItemEntity, onToggle: () -> Unit, onEdit: () -
 @Composable
 private fun EditItemDialog(
     item: ShoppingItemEntity,
+    lastPurchase: Long?,
     isTaken: (String) -> Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
+    onSkip: () -> Unit,
     onDelete: () -> Unit
 ) {
     var name by remember(item.id) { mutableStateOf(item.name) }
@@ -393,6 +440,10 @@ private fun EditItemDialog(
                     supportingText = if (taken) { { Text("Ya hay un artículo con ese nombre") } } else null
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("Cantidad o nota (ej. x2, sin sal)") }, singleLine = true)
+                if (lastPurchase != null) {
+                    Text("Última compra: ${timeAgo(lastPurchase)}", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (item.needed) TextButton(onClick = onSkip) { Text("Esta vez no") }
                 TextButton(onClick = onDelete) { Text("Borrar artículo", color = MaterialTheme.colorScheme.error) }
             }
         },

@@ -55,6 +55,10 @@ class OtherPhone(name: String) : AutoCloseable {
 
     fun items(listId: Long): List<ShoppingItemEntity> = runBlocking { db.shoppingDao().itemsOf(listId) }
 
+    fun purchases(listId: Long, name: String): Int = runBlocking {
+        db.shoppingDao().purchasesOf(items(listId).single { it.name == name }.id).size
+    }
+
     fun toggle(listId: Long, name: String, needed: Boolean) = runBlocking {
         lock.withLock { repository.setNeeded(items(listId).single { it.name == name }.id, needed) }
     }

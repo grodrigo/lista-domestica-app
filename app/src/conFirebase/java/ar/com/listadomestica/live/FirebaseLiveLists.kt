@@ -56,7 +56,7 @@ class FirebaseLiveLists(
             "name" to ref.sealName(name),
             "names" to items.mapValues { (id, item) -> ref.seal(id, "name", item.name) },
             "notes" to items.mapValues { (id, item) -> ref.seal(id, "note", item.note) },
-            "needed" to items.mapValues { (id, item) -> ref.seal(id, "needed", item.needed.toString()) },
+            "needed" to items.mapValues { (id, item) -> ref.seal(id, "needed", state(item.needed, item.skipped)) },
             "members" to mapOf(uid to "")
         )
         db.batch().set(doc(ref), data).set(user(uid), takeSlot(ref), SetOptions.merge()).commit().await()
@@ -153,7 +153,7 @@ class FirebaseLiveLists(
             if (edit == null) FIELDS.values.forEach { set(it, id, FieldValue.delete()) }
             edit?.name?.let { set("names", id, list.seal(id, "name", it)) }
             edit?.note?.let { set("notes", id, list.seal(id, "note", it)) }
-            edit?.needed?.let { set("needed", id, list.seal(id, "needed", it.toString())) }
+            edit?.needed?.let { set("needed", id, list.seal(id, "needed", state(it, edit.skipped))) }
         }
         if (changes.isEmpty()) return
         doc(list).update(changes[0] as FieldPath, changes[1], *changes.drop(2).toTypedArray())
@@ -183,8 +183,8 @@ class FirebaseLiveLists(
         return sealed.getValue("name").keys.mapNotNull { itemId ->
             val name = open(itemId, "name") ?: return@mapNotNull null
             val note = open(itemId, "note") ?: return@mapNotNull null
-            val needed = open(itemId, "needed")?.toBooleanStrictOrNull() ?: return@mapNotNull null
-            itemId to LiveItem(name, note, needed)
+            val state = open(itemId, "needed")?.takeIf { it in listOf("true", "false", SKIPPED) } ?: return@mapNotNull null
+            itemId to LiveItem(name, note, needed = state == "true", skipped = state == SKIPPED)
         }.toMap()
     }
 
@@ -209,7 +209,12 @@ class FirebaseLiveLists(
         this
     )
 
+    private fun state(needed: Boolean, skipped: Boolean) = if (skipped && !needed) SKIPPED else needed.toString()
+
     private companion object {
+        /** «Esta vez no». Desde la 0.10; las anteriores no lo entienden y dejan ese artículo como estaba. */
+        const val SKIPPED = "skip"
+
         /** Campo de un artículo → mapa del documento donde se guarda. */
         val FIELDS = mapOf("name" to "names", "note" to "notes", "needed" to "needed")
     }

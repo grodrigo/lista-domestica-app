@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -44,6 +45,12 @@ class Shopping private constructor(context: Context) {
     }
     val currentItems = currentList.flatMapLatest { if (it == null) flowOf(emptyList()) else dao.observeItems(it.id) }
 
+    /** Cuándo se compró por última vez cada artículo de la lista elegida. */
+    val lastPurchases = currentList.flatMapLatest { list ->
+        if (list == null) flowOf(emptyMap())
+        else dao.observeLastPurchases(list.id).map { all -> all.associate { it.itemId to it.at } }
+    }
+
     init {
         // Cualquier cambio, venga de la pantalla o de otra persona, se ve en el widget.
         scope.launch { combine(currentList, currentItems) { _, _ -> }.collect { ShoppingWidget.draw(context) } }
@@ -54,23 +61,31 @@ class Shopping private constructor(context: Context) {
         prefs.edit().putLong("list", id).apply()
     }
 
-    /** Tilda o destilda, aprende el orden y anota la compra. Devuelve cómo deshacerlo, o null si no cambió nada. */
-    suspend fun setNeeded(itemId: Long, needed: Boolean): (suspend () -> Unit)? = writes.withLock {
+    class Change(val bought: Boolean, val undo: suspend () -> Unit)
+
+    /**
+     * Pasa un artículo de un lado al otro; si es una compra, la anota y aprende el orden. Con [skip] sale de lo
+     * que falta sin haberse comprado. Devuelve null si no cambió nada.
+     */
+    suspend fun setNeeded(itemId: Long, needed: Boolean, skip: Boolean = false): Change? = writes.withLock {
         val item = dao.item(itemId)?.takeIf { it.needed != needed } ?: return@withLock null
         val now = SystemClock.elapsedRealtime()
         val tripBefore = trip
         val purchasesBefore = dao.purchasesOf(itemId)
         var orderBefore = emptyMap<Long, Int?>()
-        repository.setNeeded(itemId, needed, bought = !trip.isPlanning(now))
+        val bought = !needed && !skip && !trip.isPlanning(now)
+        repository.setNeeded(itemId, needed, bought)
+        // Destildar borró una compra reciente: al deshacer, los demás tienen que volver a anotarla.
+        val erased = dao.purchasesOf(itemId).size < purchasesBefore.size
         if (needed) {
             trip = trip.returned(itemId)
-        } else {
+        } else if (!skip) {
             trip.previous(item.listId, now)?.let { orderBefore = repository.learn(item.listId, it, itemId) }
             trip = trip.bought(item.listId, itemId, now)
         }
-        suspend {
+        Change(bought) {
             writes.withLock {
-                repository.setNeeded(itemId, !needed, bought = false)
+                repository.setNeeded(itemId, !needed, bought = erased)
                 repository.restorePurchases(itemId, purchasesBefore)
                 repository.restoreOrder(orderBefore)
                 trip = tripBefore

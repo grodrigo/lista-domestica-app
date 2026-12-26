@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import ar.com.listadomestica.data.PurchaseEntity
 import ar.com.listadomestica.data.ShoppingDatabase
 import ar.com.listadomestica.data.ShoppingItemEntity
 import ar.com.listadomestica.data.ShoppingListEntity
@@ -32,6 +33,12 @@ class Capturas {
         ActivityScenario.launch(MainActivity::class.java).use {
             app.waitUntilAtLeastOneExists(hasText("Leche"), 20_000)
             guardar("lista")
+            app.onNodeWithText("Huevos").performTouchInput {
+                down(center)
+                repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.035f, 0f)) }
+            }
+            guardar("deslizar")
+            app.onNodeWithText("Huevos").performTouchInput { cancel() }
 
             lateinit var activity: MainActivity
             it.onActivity { opened -> activity = opened }
@@ -72,7 +79,11 @@ class Capturas {
         listOf("Leche" to "x2", "Pan integral" to "", "Huevos" to "docena", "Tomates" to "1 kg", "Café" to "", "Yerba" to "")
             .forEachIndexed { i, (name, note) -> dao.insertItem(ShoppingItemEntity(listId = id, name = name, note = note, position = i)) }
         listOf("Aceite de oliva", "Arroz", "Azúcar", "Fideos", "Jabón")
-            .forEach { dao.insertItem(ShoppingItemEntity(listId = id, name = it, needed = false)) }
+            .forEachIndexed { i, name ->
+                val item = dao.insertItem(ShoppingItemEntity(listId = id, name = name, needed = false))
+                val days = listOf(40, 12, 23, 1, 65)[i]
+                dao.insertPurchase(PurchaseEntity(itemId = item, at = System.currentTimeMillis() - days * 86_400_000L))
+            }
         dao.insertList(ShoppingListEntity(name = "Ferretería", createdAt = 2))
         dao.insertList(ShoppingListEntity(name = "Viaje", createdAt = 3))
         Unit

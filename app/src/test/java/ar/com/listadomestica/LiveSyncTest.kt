@@ -27,7 +27,7 @@ class FakeLive : LiveLists {
     override fun observe(list: LiveRef): Flow<LiveUpdate> = emptyFlow()
     override fun rename(list: LiveRef, name: String) { sent += "nombre $name" }
     override fun edit(list: LiveRef, edits: Map<String, LiveEdit?>) {
-        sent += edits.values.joinToString { it?.run { "$name/$note/$needed" } ?: "baja" }
+        sent += edits.values.joinToString { it?.run { "$name/$note/$needed" + if (skipped) "/esta vez no" else "" } ?: "baja" }
     }
     override suspend fun flush() = Unit
 }
@@ -102,6 +102,20 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
         assertEquals(1, db.shoppingDao().purchasesOf(pan.id).size)
         llega(true)
         assertEquals("era un error", 0, db.shoppingDao().purchasesOf(pan.id).size)
+    }
+
+    @Test fun estaVezNoNoEsCompraParaNadie() = runBlocking {
+        sync.share(listId)
+        val pan = item("Pan")
+        repository.setNeeded(pan.id, false, bought = false)
+        assertEquals(listOf("null/null/false/esta vez no"), live.sent)
+        assertEquals(0, db.shoppingDao().purchasesOf(pan.id).size)
+
+        repository.setNeeded(pan.id, true)
+        val skipped = mapOf(pan.remoteId!! to LiveItem("Pan", "", needed = false, skipped = true))
+        sync.mirror("R", LiveUpdate("Súper", skipped, confirmed = false))
+        assertFalse(item("Pan").needed)
+        assertEquals(0, db.shoppingDao().purchasesOf(pan.id).size)
     }
 
     @Test fun enVivoEntranHasta200Articulos() = runBlocking {
