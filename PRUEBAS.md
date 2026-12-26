@@ -14,6 +14,7 @@ teléfono y un Firebase simulados. Lo demás se prueba a mano, en teléfonos de 
 | Invitación vencida | No deja entrar | Sí, en las reglas del servidor |
 | Restaurar respaldo | Vuelven listas, notas e historial | En parte: falta elegir el archivo en el teléfono |
 | Actualizar desde la versión anterior | No se pierden datos | Sí |
+| Deslizar para «esta vez no» | Sale de lo que falta y nadie lo cuenta como compra | Sí |
 | Widget | Muestra lo que falta y deja tildar, también con la app cerrada | Sí |
 | Widget con una lista compartida y la app cerrada | Lo tildado le llega a la otra persona | No |
 | Reiniciar el teléfono | Las listas y el widget siguen igual | No |

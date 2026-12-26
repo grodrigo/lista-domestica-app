@@ -138,8 +138,8 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
         remote.forEach { (id, item) ->
             val existing = local[id]
             if (existing == null) dao.insertItem(item.toEntity(list.id, id))
-            else if (existing.toLive() != item) {
-                if (existing.needed != item.needed) dao.track(existing.id, item.needed)
+            else if (existing.toLive() != item.copy(skipped = false)) {
+                if (existing.needed != item.needed && !item.skipped) dao.track(existing.id, item.needed)
                 dao.updateItem(existing.copy(name = item.name, note = item.note, needed = item.needed))
             }
         }

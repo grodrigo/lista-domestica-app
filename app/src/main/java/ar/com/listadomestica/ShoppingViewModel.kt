@@ -74,6 +74,8 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     val people = liveSync.people
     val items = shopping.currentItems.stateIn(viewModelScope, whileVisible, emptyList())
 
+    val lastPurchases = shopping.lastPurchases.stateIn(viewModelScope, whileVisible, emptyMap())
+
     init {
         write {
             dao.deleteOrphanPurchases()
@@ -180,11 +182,18 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setNeeded(item: ShoppingItemEntity, needed: Boolean) {
+    /** Con [skip], deja de faltar por esta vez, sin contar como compra. */
+    fun setNeeded(item: ShoppingItemEntity, needed: Boolean, skip: Boolean = false) {
         viewModelScope.launch {
-            val undo = shopping.setNeeded(item.id, needed) ?: return@launch
-            notify(if (needed) "${item.name}: falta comprar" else "${item.name}: ya tenemos") {
-                viewModelScope.launch { undo() }
+            val change = shopping.setNeeded(item.id, needed, skip) ?: return@launch
+            val what = when {
+                needed -> "falta comprar"
+                skip -> "esta vez no"
+                change.bought -> "comprado"
+                else -> "ya tenemos"
+            }
+            notify("${item.name}: $what") {
+                viewModelScope.launch { change.undo() }
             }
         }
     }

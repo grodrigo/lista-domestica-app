@@ -42,7 +42,10 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
             val previous = items[itemId]
             items[itemId] =
                 if (edit == null || previous == null) edit
-                else LiveEdit(edit.name ?: previous.name, edit.note ?: previous.note, edit.needed ?: previous.needed)
+                else LiveEdit(
+                    edit.name ?: previous.name, edit.note ?: previous.note, edit.needed ?: previous.needed,
+                    if (edit.needed != null) edit.skipped else previous.skipped
+                )
         }
     }
 
@@ -62,10 +65,10 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
         entries.map { (name, note) -> upsert(list, name, note, needed = true) }.all { it }
     }
 
-    /** Con [bought], además anota la compra; destildar algo recién comprado la borra. */
+    /** Sin [bought], deja de faltar pero no se anota una compra. Destildar algo recién comprado la borra. */
     suspend fun setNeeded(itemId: Long, needed: Boolean, bought: Boolean = true) = change {
         if (needed || bought) dao.track(itemId, needed)
-        markNeeded(itemId, needed)
+        markNeeded(itemId, needed, skipped = !needed && !bought)
     }
 
     suspend fun restorePurchases(itemId: Long, purchases: List<Long>) = db.withTransaction {
@@ -77,9 +80,9 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
         dao.itemsOf(listId).filterNot { it.needed }.forEach { markNeeded(it.id, true) }
     }
 
-    private suspend fun Outbox.markNeeded(itemId: Long, needed: Boolean) {
+    private suspend fun Outbox.markNeeded(itemId: Long, needed: Boolean, skipped: Boolean = false) {
         dao.setNeeded(itemId, needed)
-        send(itemId, LiveEdit(needed = needed))
+        send(itemId, LiveEdit(needed = needed, skipped = skipped))
     }
 
     suspend fun editItem(itemId: Long, name: String, note: String) = change {

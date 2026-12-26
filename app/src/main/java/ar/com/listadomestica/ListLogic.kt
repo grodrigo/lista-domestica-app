@@ -1,5 +1,8 @@
 package ar.com.listadomestica
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.text.Normalizer
 import java.util.Locale
 
@@ -55,4 +58,18 @@ private fun splitNote(entry: String): Pair<String, String> {
         }
     }
     return entry to ""
+}
+
+/** Hace cuánto fue [at], por días de calendario: lo de anoche es «ayer». */
+fun timeAgo(at: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+    fun day(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+    val days = ChronoUnit.DAYS.between(day(at), day(now))
+    return when {
+        days <= 0 -> "hoy"
+        days == 1L -> "ayer"
+        days < 14 -> "hace $days días"
+        days < 60 -> "hace ${days / 7} semanas"
+        days < 365 -> "hace ${days / 30} meses"
+        else -> "hace más de un año"
+    }
 }

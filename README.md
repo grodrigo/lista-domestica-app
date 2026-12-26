@@ -21,6 +21,7 @@ de lado.
 - **Se comparte.** Como mensaje de WhatsApp, o en vivo: varias personas con la misma lista, y lo que
   tilda una lo ven las demás.
 - **Está en la pantalla de inicio.** Un widget muestra lo que falta y se tilda ahí mismo.
+- **Recuerda cuándo compraste cada cosa.** En «Ya tenemos» se ve hace cuánto fue.
 - **Funciona sin señal.** Todo está en el teléfono.
 - **Varias listas,** con notas o cantidades. También sirve para la ferretería o la valija.
 - **Respaldo** en un archivo, para cambiar de teléfono.
@@ -29,7 +30,9 @@ de lado.
 1. **Anotá** lo que comprás siempre, en el campo de abajo. Se hace una sola vez.
 2. **En casa,** cuando se termina algo, tocalo en «Ya tenemos»: pasa a «Falta comprar».
 3. **En el súper,** tocá cada cosa cuando la ponés en el changuito.
-4. Si te equivocás, tocá **Deshacer**. Con el lápiz cambiás el nombre o agregás una nota.
+4. **Si algo no lo vas a comprar esta vez,** deslizalo hacia un costado. Pasa a «Ya tenemos», pero no cuenta
+   como compra. Lo que falta y no conseguiste, dejalo: queda para la próxima.
+5. Si te equivocás, tocá **Deshacer**. Con el lápiz cambiás el nombre o agregás una nota.
 
 En el menú **⋮** está el resto: listas nuevas, pegar una lista que te mandaron, compartir y respaldos.
 
@@ -48,7 +51,8 @@ Necesita Android 8 o posterior. Las versiones nuevas se instalan encima, sin per
 
 ## Privacidad
 - **Las listas quedan en tu teléfono.** No hay cuentas, publicidad ni estadísticas de uso. La app anota
-  cuándo comprás cada cosa, para poder sugerirte más adelante lo que falta; eso no se sube ni se comparte.
+  cuándo se compró cada cosa, y ese historial no se sube. En una lista en vivo, cada teléfono lleva el suyo con
+  lo que tildan todos.
 - **Solo se suben las que compartas en vivo,** cifradas en el teléfono. Quien administra el servidor no
   puede leer qué hay en ellas. Sí ve cuántos artículos tienen, cuándo cambian y desde qué dirección de
   Internet.

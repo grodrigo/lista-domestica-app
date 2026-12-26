@@ -52,6 +52,8 @@ data class PurchaseEntity(
 /** Destildar algo tan pronto es corregir un error: esa compra no existió. */
 private const val MISTAKE = 20 * 60_000L
 
+data class LastPurchase(val itemId: Long, val at: Long)
+
 @Dao
 interface ShoppingDao {
     @Query("SELECT * FROM shopping_lists ORDER BY createdAt, id")
@@ -116,6 +118,12 @@ interface ShoppingDao {
 
     @Query("SELECT at FROM purchases WHERE itemId = :itemId ORDER BY at")
     suspend fun purchasesOf(itemId: Long): List<Long>
+
+    @Query(
+        "SELECT itemId, MAX(at) AS at FROM purchases " +
+            "WHERE itemId IN (SELECT id FROM shopping_items WHERE listId = :listId) GROUP BY itemId"
+    )
+    fun observeLastPurchases(listId: Long): Flow<List<LastPurchase>>
 
     @Insert
     suspend fun insertPurchase(purchase: PurchaseEntity)

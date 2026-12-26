@@ -31,4 +31,18 @@ class ListLogicTest {
         assertEquals(listOf("huevos" to "", "1,5 l de leche" to ""), parseItems("huevos, 1,5 l de leche"))
         assertEquals(emptyList<Pair<String, String>>(), parseItems(" \n-\n"))
     }
+
+    @Test fun haceCuantoSeCompro() {
+        val zone = java.time.ZoneId.of("America/Argentina/Buenos_Aires")
+        fun time(text: String) = java.time.LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+        val now = time("2027-01-30T09:00")
+        fun ago(text: String) = timeAgo(time(text), now, zone)
+        assertEquals("hoy", ago("2027-01-30T08:00"))
+        assertEquals("ayer", ago("2027-01-29T23:00"))
+        assertEquals("hace 13 días", ago("2027-01-17T09:00"))
+        assertEquals("hace 2 semanas", ago("2027-01-16T09:00"))
+        assertEquals("hace 2 meses", ago("2026-12-01T09:00"))
+        assertEquals("hace más de un año", ago("2025-12-01T09:00"))
+        assertEquals("un reloj adelantado no confunde", "hoy", ago("2027-02-01T09:00"))
+    }
 }
