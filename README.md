@@ -4,11 +4,13 @@
 sin cuentas.
 
 <p>
-  <img src="docs/lista.png" width="260" alt="Pantalla principal: arriba lo que falta comprar, abajo lo que ya hay en casa">
+  <img src="docs/lista.png" width="200" alt="Pantalla principal: arriba lo que falta comprar, abajo lo que ya hay en casa">
   &nbsp;
-  <img src="docs/widget.png" width="260" alt="Widget en la pantalla de inicio, con lo que falta comprar">
+  <img src="docs/deslizar.png" width="200" alt="Un artículo a medio deslizar: aparece «Esta vez no»">
   &nbsp;
-  <img src="docs/invitacion.png" width="260" alt="Invitación a una lista compartida, con tres palabras">
+  <img src="docs/widget.png" width="200" alt="Widget en la pantalla de inicio, con lo que falta comprar">
+  &nbsp;
+  <img src="docs/invitacion.png" width="200" alt="Invitación a una lista compartida, con tres palabras">
 </p>
 
 ## Para qué sirve
