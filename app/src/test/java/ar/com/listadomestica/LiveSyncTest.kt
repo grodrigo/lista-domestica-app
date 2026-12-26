@@ -139,6 +139,11 @@ listOf("null/null/false", "null/x2/null", "Yerba//true, null/null/true", "baja",
             assertEquals(invitation, Invitation.parse(invitation.words.replace("-", ", ")))
         }
         assertEquals("abeja-lapiz-abaco", Invitation.parse("Abeja lápiz ÁBACO")!!.words)
+        assertEquals("mensaje de la 0.8", "abeja-lapiz-abaco",
+            Invitation.parse("Te invito a mi lista «casa»\n\n*abeja-lapiz-abaco*\n\nSirven por 24 horas.")!!.words)
+        assertEquals("un nombre de tres palabras no confunde", "abeja-lapiz-abaco",
+            Invitation.parse(Invitation("abeja-lapiz-abaco").message("casa playa verano"))!!.words)
+        assertFalse(Invitation("abeja-lapiz-abaco").message("Súper").contains("abeja-lapiz"))
         assertEquals("elige la que sirve, no la del nombre", "abeja-lapiz-abaco",
             Invitation.parse(Invitation("abeja-lapiz-abaco").message("casa-de-pepe"))!!.words)
         for (wrong in listOf("", "abeja lapiz", "abeja lapiz abaco abeja", "abeja lapis abaco", "1234")) {
