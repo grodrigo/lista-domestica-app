@@ -3,7 +3,11 @@ package ar.com.listadomestica.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class BackupItem(val name: String, val note: String, val needed: Boolean, val position: Int? = null)
+data class BackupItem(
+    val name: String, val note: String, val needed: Boolean, val position: Int? = null,
+    /** Cuándo se compró, en milisegundos. */
+    val bought: List<Long> = emptyList()
+)
 data class BackupList(val name: String, val items: List<BackupItem>)
 data class Backup(val lists: List<BackupList>)
 
@@ -17,7 +21,10 @@ fun Backup.toJson(): String {
         list.items.forEach {
             itemsJson.put(
                 JSONObject().put("name", it.name).put("note", it.note).put("needed", it.needed)
-                    .apply { if (it.position != null) put("position", it.position) }
+                    .apply {
+                        if (it.position != null) put("position", it.position)
+                        if (it.bought.isNotEmpty()) put("bought", JSONArray(it.bought))
+                    }
             )
         }
         listsJson.put(JSONObject().put("name", list.name).put("items", itemsJson))
@@ -35,7 +42,8 @@ fun parseBackup(text: String): Backup? = runCatching {
             items = list.getJSONArray("items").objects().map {
                 BackupItem(
                     it.getString("name"), it.optString("note"), it.getBoolean("needed"),
-                    if (it.has("position")) it.getInt("position") else null // los de la 0.3 no lo traen
+                    if (it.has("position")) it.getInt("position") else null, // los de la 0.3 no lo traen
+                    it.optJSONArray("bought")?.let { dates -> List(dates.length(), dates::getLong) }.orEmpty() // desde la 0.9
                 )
             }
         )

@@ -90,6 +90,33 @@ class ShoppingRepositoryTest {
         assertEquals(listOf("Café", "Pan"), order())
     }
 
+    @Test fun lasComprasSeAnotanSeCorrigenYSeRespaldan() = runBlocking {
+        val dao = db.shoppingDao()
+        val id = dao.insertList(ShoppingListEntity(name = "Súper"))
+        repository.addNeeded(id, listOf("Pan" to ""))
+        val pan = dao.itemsOf(id).single()
+        repository.restorePurchases(pan.id, listOf(1_000L))
+
+        repository.setNeeded(pan.id, false, bought = false)
+        assertEquals("ya estaba en casa", listOf(1_000L), dao.purchasesOf(pan.id))
+        repository.setNeeded(pan.id, true)
+        repository.setNeeded(pan.id, false)
+        assertEquals(2, dao.purchasesOf(pan.id).size)
+        repository.setNeeded(pan.id, true)
+        assertEquals("destildar enseguida es un error, y no toca lo viejo", listOf(1_000L), dao.purchasesOf(pan.id))
+
+        repository.deleteItem(pan.id)
+        repository.undoDelete(pan)
+        dao.deleteOrphanPurchases()
+        assertEquals(listOf(1_000L), dao.purchasesOf(pan.id))
+
+        val saved = parseBackup(repository.snapshot().toJson())!!
+        repository.restore(saved, replace = false)
+        assertEquals("sumar no repite", listOf(1_000L), dao.purchasesOf(pan.id))
+        repository.restore(saved, replace = true)
+        assertEquals(listOf(1_000L), dao.purchasesOf(dao.itemsOf(dao.allLists().single().id).single().id))
+    }
+
     @Test fun leeRespaldosDeLa03() {
         val old = """{"app":"lista-domestica","format":1,"lists":[{"name":"S","items":[{"name":"Pan","note":"","needed":true}]}]}"""
         assertEquals(Backup(listOf(BackupList("S", listOf(BackupItem("Pan", "", true))))), parseBackup(old))

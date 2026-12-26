@@ -40,6 +40,18 @@ data class ShoppingItemEntity(
     val remoteId: String? = null
 )
 
+/** Cada vez que se compró un artículo, para saber cada cuánto hace falta. Queda solo en el teléfono. */
+@Entity(tableName = "purchases", indices = [Index("itemId")])
+data class PurchaseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Sin clave foránea a propósito: si se borra el artículo y se deshace, su historia sigue. */
+    val itemId: Long,
+    val at: Long
+)
+
+/** Destildar algo tan pronto es corregir un error: esa compra no existió. */
+private const val MISTAKE = 20 * 60_000L
+
 @Dao
 interface ShoppingDao {
     @Query("SELECT * FROM shopping_lists ORDER BY createdAt, id")
@@ -101,11 +113,29 @@ interface ShoppingDao {
 
     @Query("DELETE FROM shopping_items WHERE id = :id")
     suspend fun deleteItem(id: Long)
+
+    @Query("SELECT at FROM purchases WHERE itemId = :itemId ORDER BY at")
+    suspend fun purchasesOf(itemId: Long): List<Long>
+
+    @Insert
+    suspend fun insertPurchase(purchase: PurchaseEntity)
+
+    @Query("DELETE FROM purchases WHERE itemId = :itemId AND at >= :since")
+    suspend fun deletePurchases(itemId: Long, since: Long = 0)
+
+    @Query("DELETE FROM purchases WHERE itemId NOT IN (SELECT id FROM shopping_items)")
+    suspend fun deleteOrphanPurchases()
+
+    /** Anota que [itemId] pasó de un lado al otro: tildarlo es una compra. */
+    suspend fun track(itemId: Long, needed: Boolean, now: Long = System.currentTimeMillis()) {
+        if (needed) deletePurchases(itemId, since = now - MISTAKE)
+        else insertPurchase(PurchaseEntity(itemId = itemId, at = now))
+    }
 }
 
 @Database(
-    entities = [ShoppingListEntity::class, ShoppingItemEntity::class],
-    version = 4,
+    entities = [ShoppingListEntity::class, ShoppingItemEntity::class, PurchaseEntity::class],
+    version = 5,
     exportSchema = false
 )
 abstract class ShoppingDatabase : RoomDatabase() {
@@ -136,6 +166,17 @@ abstract class ShoppingDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.9: cuándo se compró cada cosa. Es una tabla nueva y vacía. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE purchases (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "itemId INTEGER NOT NULL, at INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX index_purchases_itemId ON purchases (itemId)")
+            }
+        }
+
         @Volatile private var instance: ShoppingDatabase? = null
         fun get(context: Context): ShoppingDatabase =
             instance ?: synchronized(this) {
@@ -143,7 +184,7 @@ abstract class ShoppingDatabase : RoomDatabase() {
                     context.applicationContext,
                     ShoppingDatabase::class.java,
                     "lista-domestica.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }

@@ -1,5 +1,8 @@
 package ar.com.listadomestica
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -27,7 +30,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -47,16 +53,27 @@ import kotlinx.coroutines.flow.collectLatest
 class MainActivity : ComponentActivity() {
     private val vm: ShoppingViewModel by viewModels()
 
+    /** Se llegó desde el «+» del widget: hay que dejar el teclado listo para anotar. */
+    private var startAdding by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) startAdding = intent.action == ADD
         enableEdgeToEdge()
-        setContent { AppTheme { ShoppingScreen(vm, ::share) } }
+        setContent { AppTheme { ShoppingScreen(vm, ::share, startAdding, { startAdding = false }) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startAdding = intent.action == ADD
     }
 
     private fun share(text: String) {
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(intent, "Compartir lista"))
     }
+
+    companion object { const val ADD = "ar.com.listadomestica.AGREGAR" }
 }
 
 @Composable
@@ -75,7 +92,10 @@ private enum class ListAction { NEW, RENAME, DELETE, NEED_ALL, PASTE, FORGET_ORD
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShoppingScreen(vm: ShoppingViewModel, onShare: (String) -> Unit) {
+private fun ShoppingScreen(
+    vm: ShoppingViewModel, onShare: (String) -> Unit, startAdding: Boolean, onAddingStarted: () -> Unit
+) {
+    val context = LocalContext.current
     val lists by vm.lists.collectAsStateWithLifecycle()
     val current by vm.currentList.collectAsStateWithLifecycle()
     val allItems by vm.items.collectAsStateWithLifecycle()
@@ -119,6 +139,15 @@ private fun ShoppingScreen(vm: ShoppingViewModel, onShare: (String) -> Unit) {
     val visibleMissing = inShoppingOrder(visible.filter { it.needed })
     val visibleOwned = visible.filterNot { it.needed }
     val submit = { vm.addItem(query); query = "" }
+    val inputFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(startAdding) {
+        if (startAdding) {
+            inputFocus.requestFocus()
+            keyboard?.show()
+            onAddingStarted()
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -169,6 +198,12 @@ private fun ShoppingScreen(vm: ShoppingViewModel, onShare: (String) -> Unit) {
                                 DropdownMenuItem(text = { Text("Unirme a una lista") }, onClick = { open(ListAction.JOIN_LIVE) })
                                 HorizontalDivider()
                             }
+                            if (canPinWidget(context)) {
+                                DropdownMenuItem(text = { Text("Poner en la pantalla de inicio") }, onClick = {
+                                    menuOpen = false
+                                    pinWidget(context)
+                                })
+                            }
                             DropdownMenuItem(text = { Text("Guardar respaldo") }, onClick = {
                                 menuOpen = false
                                 saveBackup.launch("lista-domestica-${LocalDate.now()}.json")
@@ -195,7 +230,7 @@ private fun ShoppingScreen(vm: ShoppingViewModel, onShare: (String) -> Unit) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).focusRequester(inputFocus),
                         placeholder = { Text("Buscar o agregar…") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -285,6 +320,14 @@ private fun ShoppingScreen(vm: ShoppingViewModel, onShare: (String) -> Unit) {
     restoreRequest?.let { backup ->
         RestoreDialog(backup, vm.canShareLive, onRestore = { replace -> vm.restore(backup, replace) }, onDismiss = vm::cancelRestore)
     }
+}
+
+private fun canPinWidget(context: Context) =
+    context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
+
+private fun pinWidget(context: Context) {
+    context.getSystemService(AppWidgetManager::class.java)
+        .requestPinAppWidget(ComponentName(context, ShoppingWidget::class.java), null, null)
 }
 
 @Composable

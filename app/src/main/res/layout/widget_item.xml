@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_item"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="48dp" android:paddingStart="16dp" android:paddingEnd="16dp"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:background="?android:attr/selectableItemBackground">
+    <ImageView android:id="@+id/widget_item_check"
+        android:layout_width="24dp" android:layout_height="24dp" />
+    <TextView android:id="@+id/widget_item_name"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="12dp" android:ellipsize="end" android:maxLines="2"
+        android:textColor="@color/widget_text" android:textSize="16sp" />
+    <TextView android:id="@+id/widget_item_note"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:ellipsize="end" android:maxLines="1" android:maxWidth="96dp"
+        android:textColor="@color/widget_muted" android:textSize="14sp" />
+</LinearLayout>

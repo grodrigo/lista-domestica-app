@@ -33,6 +33,15 @@ class Capturas {
             app.waitUntilAtLeastOneExists(hasText("Leche"), 20_000)
             guardar("lista")
 
+            lateinit var activity: MainActivity
+            it.onActivity { opened -> activity = opened }
+            HomeScreen(activity).use { home ->
+                app.waitUntil(20_000) { home.names().size > 4 }
+                home.tap("Leche")
+                app.waitUntil(10_000) { home.title() == "Supermercado · 5" }
+                guardar("widget")
+            }
+
             app.onNodeWithContentDescription("Más opciones").performClick()
             app.onNodeWithText("Compartir en vivo").performClick()
             app.onNodeWithText("Compartir").performClick()

@@ -62,7 +62,16 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
         entries.map { (name, note) -> upsert(list, name, note, needed = true) }.all { it }
     }
 
-    suspend fun setNeeded(itemId: Long, needed: Boolean) = change { markNeeded(itemId, needed) }
+    /** Con [bought], además anota la compra; destildar algo recién comprado la borra. */
+    suspend fun setNeeded(itemId: Long, needed: Boolean, bought: Boolean = true) = change {
+        if (needed || bought) dao.track(itemId, needed)
+        markNeeded(itemId, needed)
+    }
+
+    suspend fun restorePurchases(itemId: Long, purchases: List<Long>) = db.withTransaction {
+        dao.deletePurchases(itemId)
+        purchases.forEach { dao.insertPurchase(PurchaseEntity(itemId = itemId, at = it)) }
+    }
 
     suspend fun needAll(listId: Long) = change {
         dao.itemsOf(listId).filterNot { it.needed }.forEach { markNeeded(it.id, true) }
@@ -120,7 +129,7 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
 
     suspend fun snapshot(): Backup = db.withTransaction {
         Backup(dao.allLists().map { list ->
-            BackupList(list.name, dao.itemsOf(list.id).map { BackupItem(it.name, it.note, it.needed, it.position) })
+            BackupList(list.name, dao.itemsOf(list.id).map { BackupItem(it.name, it.note, it.needed, it.position, dao.purchasesOf(it.id)) })
         })
     }
 
@@ -137,6 +146,11 @@ class ShoppingRepository(private val db: ShoppingDatabase, private val live: Liv
             // El orden del respaldo solo se usa si esta lista todavía no aprendió uno propio.
             val hasOwnOrder = dao.itemsOf(list.id).any { it.position != null }
             saved.items.forEach { upsert(list, it.name, it.note, it.needed) }
+            val ids = dao.itemsOf(list.id).associate { nameKey(it.name) to it.id }
+            saved.items.forEach { item ->
+                val id = ids[nameKey(cleanName(item.name))] ?: return@forEach
+                (item.bought - dao.purchasesOf(id).toSet()).forEach { dao.insertPurchase(PurchaseEntity(itemId = id, at = it)) }
+            }
             if (!hasOwnOrder) {
                 val positions = saved.items.associate { nameKey(it.name) to it.position }
                 dao.itemsOf(list.id).forEach { dao.setPosition(it.id, positions[nameKey(it.name)]) }

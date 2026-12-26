@@ -1,16 +1,13 @@
 package ar.com.listadomestica
 
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ar.com.listadomestica.data.Backup
-import ar.com.listadomestica.data.ShoppingDatabase
 import ar.com.listadomestica.data.ShoppingItemEntity
 import ar.com.listadomestica.data.ShoppingListEntity
-import ar.com.listadomestica.data.ShoppingRepository
 import ar.com.listadomestica.data.parseBackup
 import ar.com.listadomestica.data.toJson
 import ar.com.listadomestica.data.liveRef
@@ -18,23 +15,16 @@ import ar.com.listadomestica.live.Invitation
 import ar.com.listadomestica.live.LiveException
 import ar.com.listadomestica.live.LiveLimits
 import ar.com.listadomestica.live.LiveProblem
-import ar.com.listadomestica.live.LiveSync
 import ar.com.listadomestica.live.NoLiveLists
-import ar.com.listadomestica.live.createLiveLists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -43,23 +33,17 @@ class Invite(val listName: String, val invitation: Invitation)
 /** Aviso breve al pie. Si [undo] no es null, se ofrece «Deshacer». */
 class Notice(val text: String, val undo: (() -> Unit)? = null)
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = ShoppingDatabase.get(app)
-    private val dao = db.shoppingDao()
-    private val live = createLiveLists() ?: NoLiveLists
+    private val shopping = Shopping.get(app)
+    private val dao = shopping.dao
+    private val live = shopping.live
+    private val repository = shopping.repository
+    private val writes = shopping.writes
+    private val liveSync = shopping.liveSync
 
     /** Falso en las versiones compiladas sin servicio: no se ofrece compartir en vivo. */
     val canShareLive = live !== NoLiveLists
-    private val repository = ShoppingRepository(db, live)
-    private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
-    private val writes = Mutex()
-    private val liveSync = LiveSync(db, live, writes)
-    private val selectedId = MutableStateFlow(prefs.getLong("list", -1L))
     private val whileVisible = SharingStarted.WhileSubscribed(5_000)
-
-    /** La compra en curso, para aprender el orden del recorrido. Solo se toca dentro de [write]. */
-    private var trip = Trip()
 
     private val noticeChannel = Channel<Notice>(Channel.BUFFERED)
     val notices = noticeChannel.receiveAsFlow()
@@ -78,17 +62,12 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
 
     val lists = dao.observeLists().stateIn(viewModelScope, whileVisible, emptyList())
 
-    /** La lista elegida o, si ya no existe, la primera. */
-    val currentList = combine(dao.observeLists(), selectedId) { all, id ->
-        all.firstOrNull { it.id == id } ?: all.firstOrNull()
-    }.stateIn(viewModelScope, whileVisible, null)
-
-    val items = currentList
-        .flatMapLatest { list -> if (list == null) flowOf(emptyList()) else dao.observeItems(list.id) }
-        .stateIn(viewModelScope, whileVisible, emptyList())
+    val currentList = shopping.currentList.stateIn(viewModelScope, whileVisible, null)
+    val items = shopping.currentItems.stateIn(viewModelScope, whileVisible, emptyList())
 
     init {
         write {
+            dao.deleteOrphanPurchases()
             if (dao.listCount() == 0) {
                 val id = dao.insertList(ShoppingListEntity(name = "Supermercado"))
                 listOf("Aceite de oliva", "Huevos", "Aceite", "Azúcar", "Harina integral", "Café", "Jabón tocador")
@@ -105,10 +84,7 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
         noticeChannel.trySend(Notice(text, undo))
     }
 
-    fun selectList(id: Long) {
-        selectedId.value = id
-        prefs.edit().putLong("list", id).apply()
-    }
+    fun selectList(id: Long) = shopping.selectList(id)
 
     fun createList(name: String) {
         val cleaned = cleanName(name)
@@ -192,38 +168,24 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setNeeded(item: ShoppingItemEntity, needed: Boolean) {
-        val now = SystemClock.elapsedRealtime()
-        var tripBefore = Trip()
-        var orderBefore = emptyMap<Long, Int?>()
-        write {
-            repository.setNeeded(item.id, needed)
-            tripBefore = trip
-            if (needed) {
-                trip = trip.returned(item.id)
-            } else {
-                trip.previous(item.listId, now)?.let { orderBefore = repository.learn(item.listId, it, item.id) }
-                trip = trip.bought(item.listId, item.id, now)
-            }
-        }
-        notify(if (needed) "${item.name}: falta comprar" else "${item.name}: ya tenemos") {
-            write {
-                repository.setNeeded(item.id, !needed)
-                repository.restoreOrder(orderBefore)
-                trip = tripBefore
+        viewModelScope.launch {
+            val undo = shopping.setNeeded(item.id, needed) ?: return@launch
+            notify(if (needed) "${item.name}: falta comprar" else "${item.name}: ya tenemos") {
+                viewModelScope.launch { undo() }
             }
         }
     }
 
     fun forgetOrder(listId: Long) = write {
         dao.forgetOrder(listId)
-        trip = Trip()
+        shopping.trip = Trip()
     }
 
     fun needAll(listId: Long) {
         val now = SystemClock.elapsedRealtime()
         write {
             repository.needAll(listId)
-            trip = trip.planning(now)
+            shopping.trip = shopping.trip.planning(now)
         }
     }
 

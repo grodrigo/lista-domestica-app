@@ -50,4 +50,6 @@ interface LiveLists {
     fun rename(list: LiveRef, name: String)
     /** Aplica varios cambios juntos. Un artículo con null se borra; uno nuevo lleva todos sus datos. */
     fun edit(list: LiveRef, edits: Map<String, LiveEdit?>)
+    /** Espera a que el servidor reciba todos los cambios. */
+    suspend fun flush()
 }

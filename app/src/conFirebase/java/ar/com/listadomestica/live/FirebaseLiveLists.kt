@@ -159,6 +159,8 @@ class FirebaseLiveLists(
         doc(list).update(changes[0] as FieldPath, changes[1], *changes.drop(2).toTypedArray())
     }
 
+    override suspend fun flush() { db.waitForPendingWrites().await() }
+
     /** Una invitación vencida ya no sirve, pero mientras exista guarda la clave protegida por tres palabras. */
     private fun removeExpiredInvite(list: DocumentSnapshot) {
         val id = list.getString("invite.id") ?: return

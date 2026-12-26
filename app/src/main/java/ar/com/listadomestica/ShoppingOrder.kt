@@ -19,7 +19,8 @@ data class Trip(
 ) {
     fun planning(now: Long) = Trip(planningAt = now)
 
-    private fun isPlanning(now: Long) = planningAt != null && now - planningAt < 5 * MINUTE
+    /** Se está repasando la casa: lo que se tilda ya estaba, no se compró. */
+    fun isPlanning(now: Long) = planningAt != null && now - planningAt < 5 * MINUTE
 
     fun bought(listId: Long, itemId: Long, now: Long) =
         if (isPlanning(now)) planning(now) else Trip(listId, itemId, now)
