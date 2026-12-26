@@ -71,22 +71,44 @@ cd lista-domestica-app
 Así sale completa menos las listas en vivo, y sin permiso de Internet.
 
 ## Publicar tu propia versión
-1. Hacé un *fork* y habilitá Actions en la pestaña del mismo nombre.
-2. Cambiá `applicationId` en `app/build.gradle.kts`, para que no choque con esta app.
-3. Creá tu clave de firma con `firma/crear-firma.sh`. El script explica qué hacer con el resultado: se
-   guarda en GitHub como el secreto `PUBLICACION`. No la pierdas: sin ella no podés actualizar tu app.
-4. Cada cambio que entra a `main` se prueba y publica un APK en *Releases*.
+Un *fork* no usa la firma ni el Firebase de este proyecto: cada quien tiene los suyos.
 
-## Listas en vivo con tu propio Firebase
+1. **Hacé el fork** y habilitá las acciones en la pestaña *Actions*.
+2. **Elegí un nombre propio:** cambiá `applicationId` en `app/build.gradle.kts` (por ejemplo,
+   `com.tunombre.lista`), y el nombre visible, `android:label`, en `app/src/main/AndroidManifest.xml`.
+   El resto no hace falta tocarlo.
+3. **Creá tu firma.** Es la clave que le dice a Android que las actualizaciones son tuyas:
+
+   ```
+   firma/crear-firma.sh ~/mi-firma
+   ```
+
+4. **Cargala en GitHub:** en *Settings → Secrets and variables → Actions → New repository secret*, con el
+   nombre `PUBLICACION` y el contenido de `~/mi-firma/publicacion.txt`. Guardá una copia de ese archivo en un
+   lugar privado: sin él no podés actualizar tu app, y quien lo tenga puede hacerse pasar por vos.
+5. **Publicá:** cada cambio que entra a `main` se prueba y sale como APK en *Releases*. La primera vez,
+   también podés correr *Generar APK* a mano desde *Actions*.
+
+Con esto la app sale completa, menos las listas en vivo.
+
+### Agregar listas en vivo, con tu Firebase
 Alcanza el plan gratuito, sin tarjeta.
 
-1. Creá un proyecto con una app Android que tenga tu `applicationId`. Guardá su `google-services.json` en
-   `app/` para compilar, y pasáselo a `crear-firma.sh` para publicar.
-2. En Authentication, habilitá el acceso **Anónimo**. En Firestore, creá la base en modo producción.
-3. Publicá las reglas de [`firebase/firestore.rules`](firebase/firestore.rules). Es a mano, y hay que
-   repetirlo cada vez que cambien.
-4. Recomendado: registrá la app en App Check, con Play Integrity y la huella SHA-256 que muestra
-   `crear-firma.sh`. Exigilo recién cuando veas que las solicitudes llegan verificadas.
+1. En [Firebase](https://console.firebase.google.com), creá un proyecto y agregale una app Android con **tu**
+   `applicationId`. Descargá el `google-services.json`.
+2. En *Authentication*, habilitá el acceso **Anónimo**. En *Firestore*, creá la base en modo producción.
+3. En *Firestore → Reglas*, pegá [`firebase/firestore.rules`](firebase/firestore.rules) y publicá. Hay que
+   repetirlo cada vez que ese archivo cambie.
+4. Sumá Firebase a tu firma y volvé a cargar el secreto `PUBLICACION`:
+
+   ```
+   firma/crear-firma.sh ~/mi-firma google-services.json
+   ```
+
+5. Recomendado, para que solo tu app use tu Firebase: registrala en *App Check*, con Play Integrity y la
+   huella SHA-256 que muestra ese comando. Exigilo recién cuando veas que las solicitudes llegan verificadas.
+
+Para compilar en tu computadora con listas en vivo, copiá el `google-services.json` en `app/`. Git lo ignora.
 
 ## Cómo está hecho
 - La pantalla lee siempre la base local. [`LiveSync`](app/src/main/java/ar/com/listadomestica/live/LiveSync.kt)

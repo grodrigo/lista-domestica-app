@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Corre dentro del emulador que prende capturas.yml.
 set -euo pipefail
-APP=ar.com.listadomestica
+APP="$(sed -n 's/.*applicationId = "\(.*\)".*/\1/p' app/build.gradle.kts)"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
@@ -13,7 +13,7 @@ demo clock -e hhmm 1000
 demo battery -e level 100 -e plugged false
 demo notifications -e visible false
 
-adb shell am instrument -w -e capturas si -e class $APP.Capturas $APP.test/androidx.test.runner.AndroidJUnitRunner | tee salida.txt
+adb shell am instrument -w -e capturas si -e class ar.com.listadomestica.Capturas $APP.test/androidx.test.runner.AndroidJUnitRunner | tee salida.txt
 grep -q "OK (1 test)" salida.txt
 mkdir -p docs
 for nombre in lista invitacion; do

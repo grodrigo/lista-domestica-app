@@ -2,6 +2,7 @@ name: Generar APK
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**'] # no cambian la app: no hace falta otro APK
   pull_request:
   workflow_dispatch:
 permissions:
@@ -38,7 +39,7 @@ jobs:
       - run: npx --yes firebase-tools@13.29.1 emulators:exec --only firestore --project demo-reglas "npm test --prefix firebase"
   # Usa la app en un emulador con Android 15 y comprueba que actualizar no borre las listas.
   emulador:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,14 +60,14 @@ jobs:
       - name: Armar la app de prueba, con un proyecto Firebase inventado
         run: |
           chmod +x gradlew
-          cp firebase/google-services.prueba.json app/google-services.json
+          bash .github/scripts/firebase_de_prueba.sh
           ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest -PfirebaseSimulado
       - name: Armar la versión a publicar, firmada con la clave de esta máquina
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/publicar" && git archive HEAD | tar -x -C "$RUNNER_TEMP/publicar"
-          cp firebase/google-services.prueba.json "$RUNNER_TEMP/publicar/app/google-services.json"
+          bash .github/scripts/firebase_de_prueba.sh "$RUNNER_TEMP/publicar"
           (cd "$RUNNER_TEMP/publicar" && chmod +x gradlew && ./gradlew --no-daemon assembleRelease)
           cp "$RUNNER_TEMP/publicar/app/build/outputs/apk/release/app-release.apk" nueva.apk
           TOOLS="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)"
