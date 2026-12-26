@@ -13,7 +13,7 @@ android {
     namespace = "ar.com.listadomestica"
     compileSdk = 35
     defaultConfig {
-        applicationId = "ar.com.listadomestica"
+        applicationId = "com.ejemplo.lista"
         minSdk = 26
         targetSdk = 35
         // En GitHub Actions el número sube solo, así cada APK actualiza al anterior.

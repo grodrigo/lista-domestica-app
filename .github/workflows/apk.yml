@@ -73,7 +73,7 @@ jobs:
           TOOLS="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)"
           # Se prueba actualizar desde la última publicada. Android exige la misma firma, así que se
           # la refirma acá: interesa probar los datos. Si todavía no hay ninguna, sobre sí misma.
-          gh release download --pattern ListaDomestica.apk --output anterior.apk || cp nueva.apk anterior.apk
+          cp nueva.apk anterior.apk
           "$TOOLS/apksigner" sign --ks "$(find "$HOME" -name debug.keystore -print -quit)" --ks-pass pass:android anterior.apk
       - name: Prender un Firebase simulado
         run: |
