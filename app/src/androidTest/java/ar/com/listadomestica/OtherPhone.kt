@@ -48,7 +48,7 @@ class OtherPhone(name: String) : AutoCloseable {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     fun join(text: String): Long = runBlocking {
-        val id = lock.withLock { sync.join(Invitation.parse(text)!!) }
+        val id = lock.withLock { sync.join(Invitation.parse(text)!!).listId }
         scope.launch { sync.follow {} }
         id
     }
