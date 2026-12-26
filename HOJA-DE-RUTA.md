@@ -6,7 +6,8 @@ Ideas y decisiones, para retomar sin empezar de cero. No es una promesa ni tiene
 aprender a usarla, no entra.
 
 ## Hecho
-- **0.9** — Widget para ver y tildar lo que falta. La app empieza a anotar cuándo se compra cada cosa.
+- **0.9** — Widget para ver y tildar lo que falta. La app empieza a anotar cuándo se compra cada cosa. Muestra
+  entre cuántos está compartida una lista.
 - **0.8** — Invitación con tres palabras.
 - **0.6 y 0.7** — Listas en vivo cifradas y con límites.
 - **0.4** — Aprende el orden del súper.

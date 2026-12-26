@@ -114,6 +114,7 @@ private fun ShoppingScreen(
 
     val connecting by vm.connecting.collectAsStateWithLifecycle()
     val invite by vm.invite.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
     val isLive = current?.remoteId != null
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -158,7 +159,7 @@ private fun ShoppingScreen(
                         Text(current?.name ?: "Lista Doméstica", fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (isLive) {
-                            Text("Compartida en vivo", style = MaterialTheme.typography.labelMedium,
+                            Text(sharedLabel(people[current?.remoteId]), style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -213,6 +214,13 @@ private fun ShoppingScreen(
                                 // Drive y otros no siempre informan el tipo JSON; se valida al leer.
                                 openBackup.launch(arrayOf("*/*"))
                             })
+                            HorizontalDivider()
+                            Text(
+                                "Versión ${remember { appVersion(context) }}",
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -321,6 +329,15 @@ private fun ShoppingScreen(
         RestoreDialog(backup, vm.canShareLive, onRestore = { replace -> vm.restore(backup, replace) }, onDismiss = vm::cancelRestore)
     }
 }
+
+private fun sharedLabel(people: Int?) = when (people) {
+    null -> "Compartida" // sin conexión todavía no se sabe entre cuántos
+    1 -> "Compartida, sin nadie más"
+    else -> "Compartida entre $people"
+}
+
+private fun appVersion(context: Context) =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
 private fun canPinWidget(context: Context) =
     context.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true

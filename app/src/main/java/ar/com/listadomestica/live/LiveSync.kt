@@ -9,11 +9,13 @@ import ar.com.listadomestica.data.liveRef
 import ar.com.listadomestica.data.toLive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +28,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, private val writes: Mutex) {
     private val dao = db.shoppingDao()
+
+    /** Cuántos teléfonos comparten cada lista en vivo, contando este, según lo último que informó el servidor. */
+    val people = MutableStateFlow(emptyMap<String, Int>())
 
     suspend fun share(listId: Long) {
         val list = dao.list(listId) ?: return
@@ -88,7 +93,7 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
         dao.allLists().mapNotNull { it.liveRef }.forEach { ref ->
             try {
                 withTimeoutOrNull(10_000) {
-                    live.observe(ref).onEach { writes.withLock { mirror(ref.id, it) } }.firstOrNull { it.confirmed }
+                    live.observe(ref).onEach { receive(ref, it) }.firstOrNull { it.confirmed }
                 }
             } catch (_: LiveException) {
                 // Se vuelve a intentar la próxima vez.
@@ -100,7 +105,7 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
     private suspend fun follow(ref: LiveRef, onLost: (String) -> Unit) {
         while (true) {
             try {
-                live.observe(ref).collect { update -> writes.withLock { mirror(ref.id, update) } }
+                live.observe(ref).collect { receive(ref, it) }
             } catch (e: LiveException) {
                 if (e.problem == LiveProblem.NO_ACCESS) {
                     writes.withLock {
@@ -112,6 +117,11 @@ class LiveSync(private val db: ShoppingDatabase, private val live: LiveLists, pr
             }
             delay(30_000)
         }
+    }
+
+    private suspend fun receive(ref: LiveRef, update: LiveUpdate) {
+        writes.withLock { mirror(ref.id, update) }
+        update.people?.let { count -> people.update { it + (ref.id to count) } }
     }
 
     private suspend fun detach(listId: Long) = db.withTransaction {

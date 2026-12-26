@@ -21,8 +21,9 @@ class LiveList(val ref: LiveRef, val name: String, val items: Map<String, LiveIt
 /**
  * Novedad del servidor. [name] es null si no se pudo descifrar. [confirmed] es false mientras lo que
  * llega puede estar incompleto: sale de la copia del teléfono o hubo algo que no se pudo descifrar.
+ * [people] es cuántos teléfonos la comparten, contando este.
  */
-class LiveUpdate(val name: String?, val items: Map<String, LiveItem>, val confirmed: Boolean)
+class LiveUpdate(val name: String?, val items: Map<String, LiveItem>, val confirmed: Boolean, val people: Int? = null)
 
 enum class LiveProblem { BAD_CODE, NO_ACCESS, NO_CONNECTION, TOO_MANY_LISTS, TOO_MANY_ITEMS }
 class LiveException(val problem: LiveProblem, cause: Throwable? = null) : Exception(problem.name, cause)

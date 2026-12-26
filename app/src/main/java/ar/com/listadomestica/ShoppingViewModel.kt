@@ -65,6 +65,9 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     val currentList = shopping.currentList.stateIn(viewModelScope, whileVisible, null)
     val items = shopping.currentItems.stateIn(viewModelScope, whileVisible, emptyList())
 
+    /** Cuántos teléfonos comparten cada lista en vivo, por su identificador en el servidor. */
+    val people = liveSync.people.asStateFlow()
+
     init {
         write {
             dao.deleteOrphanPurchases()
@@ -125,7 +128,12 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun joinLive(text: String) {
         val invitation = Invitation.parse(text) ?: return
-        connect { selectList(liveSync.join(invitation)) }
+        connect {
+            val before = dao.allLists().map { it.id }
+            val id = liveSync.join(invitation)
+            selectList(id)
+            if (id in before) notify("Ya estás en esta lista")
+        }
     }
 
     fun leaveLive(list: ShoppingListEntity) = connect {

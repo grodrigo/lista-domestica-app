@@ -38,6 +38,7 @@ compartida, los cambios de los demás llegan al tildar algo, al abrir la app o, 
 
 **Para compartir en vivo:** ⋮ → «Compartir en vivo», y pasale las tres palabras a quien quieras. La otra
 persona toca ⋮ → «Unirme a una lista» y las escribe. Sirven por 24 horas.
+La lista no tiene dueño: cualquiera que esté puede cambiarla, invitar o irse, y quien se va conserva una copia.
 
 ## Instalar
 1. En el teléfono, abrí [la última versión](../../releases/latest) y bajá `ListaDomestica.apk`.
