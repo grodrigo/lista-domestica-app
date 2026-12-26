@@ -34,8 +34,8 @@ class Capturas {
             app.waitUntilAtLeastOneExists(hasText("Leche"), 20_000)
             guardar("lista")
             app.onNodeWithText("Huevos").performTouchInput {
-                down(centerRight)
-                repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.05f, 0f)) }
+                down(center)
+                repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.035f, 0f)) }
             }
             guardar("deslizar")
             app.onNodeWithText("Huevos").performTouchInput { cancel() }
